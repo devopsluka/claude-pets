@@ -18,6 +18,7 @@ from .render.creature import GRAB_Y, SPECIES, Pose
 from .render.fx import GREEN, Particles
 
 GRAVITY = 2600.0        # px/s²
+HEADROOM = 128.0        # pet units between the top of the screen and a floor up there
 WALK_SPEED = 40.0       # pet units / s
 RUN_SPEED = 130.0
 INF = float("inf")
@@ -91,13 +92,19 @@ def fmt_duration(seconds):
 
 
 class World:
-    """The strip of desktop the pets live on (all values in screen px)."""
+    """The strip of desktop some pets live on: the bottom (or top) of one monitor (all values in screen px)."""
+
+    name = ""
+    screens = None                         # the Screens it belongs to; None when it is the only one
+    open_left = open_right = True          # nothing but the edge of the desktop on that side
 
     def __init__(self, left, top, right, floor, scale=1.0, config=None, rng=None):
         self.left, self.top, self.right, self.floor = float(left), float(top), float(right), float(floor)
         self.scale = float(scale)          # px per pet unit
         self.config = config or {}
         self.rng = rng or random.Random()
+        self.on_top = False                # the floor is a ledge along the top of the screen
+        self.bottom = self.floor
         self.pets = []
         self.now = 0.0
 
@@ -105,9 +112,27 @@ class World:
     def width(self):
         return self.right - self.left
 
+    def set_ground(self, bottom, on_top=False, offset=0.0):
+        """Put the floor ``offset`` px from the bottom of the screen, or from the top."""
+        self.on_top, self.bottom = on_top, float(bottom)
+        self.floor = self.top + HEADROOM * self.scale + offset if on_top else self.bottom - offset
+
+    @property
+    def perches(self):
+        """Highest and lowest place to stay without gravity. Along the top, bubbles hang below."""
+        lowest = self.bottom - 90.0 * self.scale if self.on_top else self.floor
+        return self.top + 110.0 * self.scale, lowest
+
     def clamp_x(self, x):
         margin = 42.0 * self.scale
         return clamp(x, self.left + margin, self.right - margin)
+
+    def entry_x(self, x):
+        """Where to walk in from to get to ``x``: just outside the nearest edge that has no other
+        screen behind it. None if there is no such edge."""
+        out = 60.0 * self.scale
+        edges = [e for e, free in ((self.left - out, self.open_left), (self.right + out, self.open_right)) if free]
+        return min(edges, key=lambda e: abs(e - x)) if edges else None
 
     def free_home(self, pet):
         """A resting spot near the bottom-right corner that nobody else uses."""
@@ -139,15 +164,7 @@ class Pet:
         self.bubble = None
         self.t = self.rng.uniform(0, 10)
         w = world
-        if profile.home >= 0:
-            self.home_x = w.clamp_x(w.left + profile.home * w.width)
-            for other in w.pets:
-                if other is not self and abs(other.home_x - self.home_x) < 70 * w.scale:
-                    self.home_x = w.free_home(self)
-                    break
-        else:
-            self.home_x = w.free_home(self)
-        self.x = self.home_x
+        self.home_x = self.x = self._find_home()
         self.y = self._rest_y()
         self.vx = self.vy = 0.0
         self.held = False
@@ -178,6 +195,7 @@ class Pet:
         self.land_t = 1.0
         self.hover = False
         self.pointer = None                # pointer in pet units, relative to the ground point
+        self.dodge = None                  # x it is hurrying to, out of the pointer's way
         self.prop_side = 1.0
         self.emit_t = 0.0
         self.sleep_step = 0
@@ -186,9 +204,9 @@ class Pet:
         self.dirty_profile = False
         self.want_focus = False
         self.first_seen = now
-        if entrance == "walk":
-            edge_left = (self.home_x - w.left) < (w.right - self.home_x)
-            self.x = (w.left - 60 * w.scale) if edge_left else (w.right + 60 * w.scale)
+        edge = w.entry_x(self.home_x)
+        if entrance == "walk" and edge is not None:
+            self.x = edge
             self.phase = "enter"
             self.appear = 1.0
         elif entrance == "hatch":
@@ -210,6 +228,46 @@ class Pet:
     def trait(self):
         """The character's signature behaviour (a plain pet has none)."""
         return legends.trait_for(self.profile.design.species)
+
+    def _find_home(self):
+        w = self.world
+        if self.profile.home >= 0:
+            x = w.clamp_x(w.left + self.profile.home * w.width)
+            if all(o is self or abs(o.home_x - x) >= 70 * w.scale for o in w.pets):
+                return x
+        return w.free_home(self)
+
+    def shift(self, dx):
+        """The whole screen moved by ``dx``."""
+        self.x += dx
+        self.home_x += dx
+        self.dodge = None
+        if "x" in self.idle_data:
+            self.idle_data["x"] += dx
+
+    def join(self, world):
+        """Belong to another screen from now on, without moving yet."""
+        if self in self.world.pets:
+            self.world.pets.remove(self)
+        self.world = world
+        world.pets.append(self)
+        self.dodge = None
+        self.idle, self.idle_t, self.idle_dur, self.idle_data = "stand", 0.0, 2.0, {}
+
+    def go_to(self, world, walk=True):
+        """Move to another screen: walk in from its edge, or pop up there."""
+        self.join(world)
+        self.held = self.airborne = False
+        self.react = None
+        self.home_x = self.x = self._find_home()
+        self.y = self._rest_y()
+        edge = world.entry_x(self.home_x) if walk else None
+        if edge is not None:
+            self.x, self.phase, self.phase_t, self.appear = edge, "enter", 0.0, 1.0
+        elif walk:
+            self.phase, self.phase_t, self.appear = "appear", 0.0, 0.0
+        elif self.phase == "enter":
+            self.phase = "live"
 
     def start_sig(self, move, duration, **data):
         """Start one of the character's own reactions."""
@@ -239,7 +297,7 @@ class Pet:
     def _rest_y(self):
         w = self.world
         if not w.config.get("gravity", True) and self.profile.perch >= 0:
-            return clamp(w.top + self.profile.perch * (w.floor - w.top), w.top + 110 * w.scale, w.floor)
+            return clamp(w.top + self.profile.perch * (w.perches[1] - w.top), *w.perches)
         return w.floor
 
     def cfg(self, key, default=None):
@@ -476,12 +534,45 @@ class Pet:
 
     def grab(self, px, py):
         self.held = True
+        self.dodge = None
         self.airborne = False
         self.asleep = False
         self.react = None
         self.moving = False
         self.hold_target = (px, py)
         self.dangle_v = 0.0
+
+    def avoid(self, pointer_x):
+        """The pointer has rested on this pet for a while: step out of its way.
+
+        Returns False when it stays: it needs the user, who may be about to click it.
+        """
+        if self.held or self.airborne or self.phase != "live" or self._target_mode()[0] == "alert":
+            return False
+        w = self.world
+        gap = 92.0 * w.scale
+        first = 1.0 if self.x >= pointer_x else -1.0
+        spots = [w.clamp_x(pointer_x + side * gap * n) for n in (1, 2, 3) for side in (first, -first)]
+        spots = [x for x in spots if abs(x - pointer_x) >= gap * 0.8]
+        if not spots:
+            return False
+        others = w.others(self)
+        free = [x for x in spots if all(abs(x - o.x) >= 60.0 * w.scale for o in others)]
+        self.dodge = (free or spots)[0]
+        self.react = None
+        self.asleep = False
+        if self.idle == "sleep":
+            self.idle, self.idle_t, self.idle_dur = "stand", 0.0, 3.0
+        return True
+
+    def change_ground(self):
+        """The floor is somewhere else now: fall down, or float up, to it."""
+        if self.phase == "live" and not self.held and self.world.config.get("gravity", True):
+            self.airborne = True
+            self.vx = self.vy = 0.0
+            self.dodge = self.react = None
+            self.asleep = False
+            self.idle, self.idle_t, self.idle_dur, self.idle_data = "stand", 0.0, 2.0, {}
 
     def drag_to(self, px, py):
         self.hold_target = (px, py)
@@ -491,13 +582,17 @@ class Pet:
             return
         self.held = False
         w = self.world
+        if w.screens is not None and w.screens.at(*self.hold_target) is not w:      # carried to another screen
+            self.join(w.screens.at(*self.hold_target))
+            w = self.world
+            w.screens.pin(self)
         if w.config.get("gravity", True):
             self.airborne = True
             self.vx = clamp(vx, -1600, 1600)
             self.vy = clamp(vy, -1600, 1600)
         else:
-            self.y = clamp(self.y, w.top + 110 * w.scale, w.floor)
-            self.profile.perch = (self.y - w.top) / max(1.0, w.floor - w.top)
+            self.y = clamp(self.y, *w.perches)
+            self.profile.perch = (self.y - w.top) / max(1.0, w.perches[1] - w.top)
             self._settle_home()
 
     def _settle_home(self):
@@ -622,10 +717,27 @@ class Pet:
 
     def _update_fall(self, p, dt):
         w = self.world
-        self.vy += GRAVITY * dt
+        rising = w.on_top and self.y > w.floor + 0.5      # below its floor: it floats up to it
+        if rising:
+            self.vy = max(self.vy - GRAVITY * 0.7 * dt, -1100.0)
+        else:
+            self.vy += GRAVITY * dt
         self.x += self.vx * dt
         self.y += self.vy * dt
+        if rising and self.y > w.bottom:
+            self.y, self.vy = w.bottom, -abs(self.vy) * 0.3
+        elif rising and self.y <= w.floor:
+            self.y, self.vy = w.floor, max(self.vy, -300.0)       # a small hop onto the ledge
         lo, hi = w.left + 30 * w.scale, w.right - 30 * w.scale
+        side = -1 if self.x < lo else 1 if self.x > hi else 0
+        if side and w.screens is not None and self.vx * side > 300:
+            over = w.screens.beside(w, side, self.y - 48 * w.scale)
+            if over is not None:                    # thrown onto the next screen
+                self.join(over)
+                over.screens.pin(self)
+                w = over
+                lo, hi = w.left + 30 * w.scale, w.right - 30 * w.scale
+                self.x = lo if side > 0 else hi
         if self.x < lo:
             self.x, self.vx = lo, abs(self.vx) * 0.5
         elif self.x > hi:
@@ -636,7 +748,7 @@ class Pet:
         p.arm_l = p.arm_r = 2.5
         p.eye, p.mouth = "wide", "o"
         p.foot_l, p.foot_r = (-1, 2.5), (1, 2.5)
-        if self.y >= w.floor:
+        if not rising and self.y >= w.floor:
             impact = self.vy
             self.y = w.floor
             if impact > 520 and abs(self.vy) > 0:
@@ -701,6 +813,14 @@ class Pet:
             self.prop_side = 1.0 if self.x < centre else -1.0
         p.prop_side = self.prop_side
 
+        if self.dodge is not None:
+            if self.mode == "alert" or self._walk(p, dt, self.dodge, RUN_SPEED * 1.4):
+                self.dodge = None
+                if self.idle not in ("court", "storm"):     # stay there a while, not straight back
+                    self.idle, self.idle_t, self.idle_dur = "stand", 0.0, self.rng.uniform(6.0, 10.0)
+            else:
+                self._apply_emotion(p)
+                return
         if self.react:
             name, t, dur, data = self.react
             t += dt
@@ -930,6 +1050,10 @@ class Pet:
             if self.idle in ("yawn", "sleep"):
                 return "sleep", INF, {}
             return "yawn", 1.8, {}
+        if self.cfg("wander", True) and self.cfg("social", True) and self.cfg("gravity", True):
+            plan = self.trait.next_idle(self, now)
+            if plan:
+                return plan
         weights = dict(IDLE_WEIGHTS.get(emotion, IDLE_WEIGHTS["default"]))
         for key, bonus in PERSONALITY_BIAS.get(self.profile.personality, {}).items():
             if key in weights or bonus > 0:

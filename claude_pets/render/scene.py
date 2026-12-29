@@ -14,6 +14,7 @@ from .creature import Pose, draw_pet, draw_shadow, draw_silhouette
 
 WIN_W, WIN_H = 340.0, 280.0     # window size at scale 1.0
 GROUND = 20.0                   # distance from the window bottom to the ground line
+GROUND_TOP = 150.0              # along the top of the screen: from the window top, with the bubble below
 RIM = (rgb("#FFFAF0"), 1.7)
 MINI_SLOTS = (-64.0, 64.0, -94.0, 94.0)
 MINI_SCALE = 0.42
@@ -23,15 +24,19 @@ def window_size(scale):
     return int(math.ceil(WIN_W * scale)), int(math.ceil(WIN_H * scale))
 
 
-def anchor(scale):
+def ground_y(height, scale, on_top=False):
+    return GROUND_TOP * scale if on_top else height - GROUND * scale
+
+
+def anchor(scale, on_top=False):
     """Where the pet's ground point sits inside its window."""
     w, h = window_size(scale)
-    return w / 2.0, h - GROUND * scale
+    return w / 2.0, ground_y(h, scale, on_top)
 
 
-def body_rect(scale):
+def body_rect(scale, on_top=False):
     """Clickable part of the window (x, y, w, h): the pet itself."""
-    ax, ay = anchor(scale)
+    ax, ay = anchor(scale, on_top)
     return (int(ax - 34 * scale), int(ay - 92 * scale), int(68 * scale), int(98 * scale))
 
 
@@ -140,9 +145,9 @@ def _draw_pet_layer(cr, pet, pose, config, res):
     draw_pet(cr, design, pose, shadow=False)
 
 
-def _bubble_layer(cr, pet, bubble, theme, tip_x, tip_y, alpha, max_width, width, factor):
+def _bubble_layer(cr, pet, bubble, theme, tip_x, tip_y, alpha, max_width, width, factor, below):
     """Blit the bubble from a small cache (text layout is the slow part)."""
-    key = (bubble["text"], bubble["style"], theme.scheme, max_width, factor)
+    key = (bubble["text"], bubble["style"], theme.scheme, max_width, factor, below)
     cache = getattr(pet, "_bubbles", None)
     if cache is None:
         cache = pet._bubbles = {}
@@ -154,12 +159,12 @@ def _bubble_layer(cr, pet, bubble, theme, tip_x, tip_y, alpha, max_width, width,
         surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, bw * factor, bh * factor)
         surface.set_device_scale(factor, factor)
         bcr = cairo.Context(surface)
-        draw_bubble(bcr, bw / 2.0, bh - 4.0, bubble["text"], bubble["style"], theme, max_width=max_width,
-                    min_x=2.0, max_x=bw - 2.0)
+        draw_bubble(bcr, bw / 2.0, 4.0 if below else bh - 4.0, bubble["text"], bubble["style"], theme,
+                    max_width=max_width, min_x=2.0, max_x=bw - 2.0, below=below)
         surface.flush()
         entry = cache[key] = (surface, bw, bh)
     surface, bw, bh = entry
-    cr.set_source_surface(surface, round(tip_x - bw / 2.0), round(tip_y - (bh - 4.0)))
+    cr.set_source_surface(surface, round(tip_x - bw / 2.0), round(tip_y - (4.0 if below else bh - 4.0)))
     if alpha < 1.0:
         cr.paint_with_alpha(max(0.0, alpha))
     else:
@@ -172,7 +177,7 @@ def scene_extents(pet, width, height, frac=(0.0, 0.0)):
     scale = pet.world.scale
     pose = pet.pose
     ox = width / 2.0 + frac[0]
-    oy = height - GROUND * scale + frac[1]
+    oy = ground_y(height, scale, pet.world.on_top) + frac[1]
     lift = max(0.0, pose.lift)
     if pose.held:
         x0, y0, x1, y1 = -80.0, -126.0, 80.0, 30.0
@@ -208,8 +213,11 @@ def scene_extents(pet, width, height, frac=(0.0, 0.0)):
     if pet.bubble and not pose.held:
         tip = oy - (getattr(pet, "_bubble_y", bubble_anchor_y(pose)) + lift * 0.5 + 6.0) * scale
         box[0], box[2] = 0.0, float(width)
-        box[1] = min(box[1], tip - 64.0 * max(1.0, scale * 0.9))
-        box[3] = max(box[3], tip + 16.0 * scale)
+        if pet.world.on_top:
+            box[3] = float(height)
+        else:
+            box[1] = min(box[1], tip - 64.0 * max(1.0, scale * 0.9))
+            box[3] = max(box[3], tip + 16.0 * scale)
     return (max(0, int(box[0]) - 3), max(0, int(box[1]) - 3),
             min(int(width), int(box[2]) + 4), min(int(height), int(box[3]) + 4))
 
@@ -222,7 +230,7 @@ def draw_scene(cr, pet, width, height, theme, config, now, frac=(0.0, 0.0), clea
         cr.paint()
         cr.set_operator(cairo.OPERATOR_OVER)
     ox = width / 2.0 + frac[0]
-    oy = height - GROUND * scale + frac[1]
+    oy = ground_y(height, scale, pet.world.on_top) + frac[1]
     pop = ease_out_back(pet.appear) if pet.appear < 1.0 else 1.0
     if pop <= 0.01:
         return
@@ -255,13 +263,14 @@ def draw_scene(cr, pet, width, height, theme, config, now, frac=(0.0, 0.0), clea
         current += (target - current) * 0.25
         pet._bubble_y = current
         lift = max(0.0, pose.lift) * 0.5
-        tip_y = oy - (current + lift) * scale
+        below = pet.world.on_top
+        tip_y = oy + 9.0 * scale if below else oy - (current + lift) * scale
         max_width = 210.0 * max(1.0, scale * 0.9)
         if grow == 1.0 and max_width + 48 <= width:
-            _bubble_layer(cr, pet, bubble, theme, ox, tip_y, alpha, max_width, width, factor)
+            _bubble_layer(cr, pet, bubble, theme, ox, tip_y, alpha, max_width, width, factor, below)
         else:
             draw_bubble(cr, ox, tip_y, bubble["text"], bubble["style"], theme, alpha=alpha, pop=grow,
-                        max_width=max_width, min_x=4.0, max_x=width - 4.0)
+                        max_width=max_width, min_x=4.0, max_x=width - 4.0, below=below)
 
 
 def render_png(path, pet, theme, config, now, background=None):

@@ -84,18 +84,21 @@ class App:
         gi.require_version("Gdk", "3.0")
         from gi.repository import Gdk, Gio, GLib, Gtk
 
-        from .brain import World
         from .overlay import CardWindow
         from .registry import RegistryWatcher
+        from .screens import Screens
         from .render.tokens import Theme
+        from . import cast as cast_mod
         from .store import Store
         from .tracker import SessionTracker
         from .transcript import TranscriptTailer
+        from .typing_watch import TypingWatch
 
         self.Gdk, self.Gio, self.GLib, self.Gtk = Gdk, Gio, GLib, Gtk
         self.Theme = Theme
         self.cfg = config_mod.load()
-        self.store = Store(cast=self.cfg.get("cast", "mixed"))
+        self.cast_mod = cast_mod
+        self.store = Store(cast=self.cfg.get("cast", "mixed"), disabled=self._names("disabled"))
         self.tracker = SessionTracker()
         self.tracker.subscribe(self.on_session)
         self.registry = RegistryWatcher()
@@ -112,6 +115,10 @@ class App:
         self.seconds = 0
         self.menu = None
         self.demo = None
+        self.typing = TypingWatch()
+        self.typing_now = False
+        self.pid_ttys = {}
+        self.scene = None        # a scene waiting for its cast to arrive
         self.clock_helper = self.clock_window = None
         self.last_focus = {}
         self.last_focus_result = []
@@ -119,8 +126,7 @@ class App:
         self.interface = None
         self._watch_desktop()
         self.theme = Theme(self._scheme())
-        left, top, right, floor = self._measure()
-        self.world = World(left, top, right, floor, self.cfg["scale"], self.cfg)
+        self.screens = Screens(self._measure(), self.cfg)
         self.card = CardWindow(self)
         screen = Gdk.Screen.get_default()
         if screen is not None:
@@ -132,11 +138,22 @@ class App:
     # ------------------------------------------------------------------
 
     def _measure(self):
+        """Every monitor, as the desktop reports it now."""
+        from .screens import Monitor
         display = self.Gdk.Display.get_default()
-        monitor = display.get_primary_monitor() or display.get_monitor(0)
-        geo, work = monitor.get_geometry(), monitor.get_workarea()
-        floor = work.y + work.height - 6 - int(self.cfg.get("floor_offset", 0))
-        return geo.x, work.y, geo.x + geo.width, floor
+        out, names = [], set()
+        for i in range(display.get_n_monitors()):
+            monitor = display.get_monitor(i)
+            geo, work = monitor.get_geometry(), monitor.get_workarea()
+            if geo.width < 1 or geo.height < 1:
+                continue
+            name = monitor.get_model() or "screen"
+            while name in names:                        # two alike: keep them apart
+                name += "'"
+            names.add(name)
+            out.append(Monitor(name, (geo.x, geo.y, geo.width, geo.height), work.y, work.y + work.height - 6,
+                               monitor.is_primary()))
+        return out
 
     REBUILD_DELAY_MS = 1500
     _rebuild_timer = 0
@@ -178,10 +195,12 @@ class App:
 
     def _on_monitors(self, *_args):
         try:
-            w = self.world
-            w.left, w.top, w.right, w.floor = (float(v) for v in self._measure())
+            self.screens.update(self._measure())
+            for pet, world in self.screens.arrange([a.pet for a in self.actors.values()]):
+                pet.go_to(world, walk=False)
             for actor in self.actors.values():
                 pet = actor.pet
+                w = pet.world
                 pet.home_x = w.clamp_x(pet.home_x)
                 pet.x = w.clamp_x(pet.x)
                 if not pet.held and not pet.airborne:
@@ -269,6 +288,35 @@ class App:
             return False
         return len(self.actors) < int(self.cfg.get("max_pets", 12))
 
+    def _names(self, key):
+        return self.cast_mod.parse(self.cfg.get(key, ""))[0]
+
+    def _stand_in(self, cwd, index):
+        """The character to send instead of the project's own pet, or None.
+
+        With a ``lineup`` every session gets the next one from it; without,
+        only a disabled pet is replaced (its profile stays as it is).
+        """
+        from .store import default_design, pet_key, pool_for
+        disabled = self._names("disabled")
+        order = [who for who in self._names("lineup") if who not in disabled]
+        if not order:
+            own = self.store.load_key(pet_key(cwd, index))
+            if own is None or own.design.species not in disabled:
+                return None
+            order = self.cast_mod.allowed(pool_for(self.store.cast), disabled)
+            first = order.index(default_design("%s#%d" % (cwd, index), self.store.cast, disabled).species)
+            order = order[first:] + order[:first]
+        out = [a.pet.design.species for a in self.actors.values() if not a.pet.leaving]
+        return self.cast_mod.pick(order, out)
+
+    def _character(self, species, cwd, persistent):
+        keys = {a.pet.profile.key for a in self.actors.values() if not a.pet.leaving}
+        slot = 1
+        while "cast-%s%s" % (species, "" if slot == 1 else "-%d" % slot) in keys:
+            slot += 1
+        return self.store.get_character(species, slot, cwd, persistent)
+
     def _spawn(self, state, signals):
         from .brain import Pet
         from .model import Signal
@@ -282,10 +330,17 @@ class App:
         index = 1
         while index in used:
             index += 1
-        fresh = self.store.load_key(pet_key(cwd, index)) is None
         demo = state.entrypoint == "demo"
-        profile = self.store.get(cwd, index, persistent=not state.headless and not demo)
-        if demo and os.path.basename(cwd) in SPECIES:      # demo sessions can ask for a character
+        persistent = not state.headless and not demo
+        guest = demo and os.path.basename(cwd) in SPECIES
+        stand_in = None if guest else self._stand_in(cwd, index)
+        if stand_in:
+            fresh = False
+            profile = self._character(stand_in, cwd, persistent)
+        else:
+            fresh = self.store.load_key(pet_key(cwd, index)) is None
+            profile = self.store.get(cwd, index, persistent=persistent)
+        if guest:                                          # demo sessions can ask for a character
             apply_changes(profile, {"species": os.path.basename(cwd), "accessory": "none"})
         entrance = "pop"
         now = time.time()
@@ -295,8 +350,10 @@ class App:
                     entrance = "walk"
         if entrance == "pop" and fresh:
             entrance = "hatch"
-        pet = Pet(state.session_id, profile, self.world, now, entrance=entrance)
-        self.world.pets.append(pet)
+        world = self.scene["world"] if guest and self.scene else self.screens.place(profile)
+        pet = Pet(state.session_id, profile, world, now, entrance=entrance)
+        world.pets.append(pet)
+        pet.spread_to = world.name
         window = PetWindow(self, pet)
         actor = Actor(pet, window)
         self.actors[state.session_id] = actor
@@ -326,6 +383,8 @@ class App:
             actor.pet.on_session(state, signals)
             actor.acc = 1.0
             for name, _data in signals:
+                if name == Signal.PROMPT:
+                    self.typing.sent(self._tty_of(state))
                 if name == Signal.TURN_DONE and actor.pet.done_big:
                     self._friends_cheer(actor.pet)
             if not state.ended:
@@ -335,7 +394,7 @@ class App:
             log.exception("session update failed")
 
     def _friends_cheer(self, pet):
-        friends = [o for o in self.world.others(pet) if abs(o.x - pet.x) < 520 * self.world.scale]
+        friends = [o for o in pet.world.others(pet) if abs(o.x - pet.x) < 520 * pet.world.scale]
         if friends:
             self.GLib.timeout_add(700, lambda: ([f.cheer_for(pet) for f in friends], False)[1])
 
@@ -353,8 +412,8 @@ class App:
         if actor is None:
             return
         pet = actor.pet
-        if pet in self.world.pets:
-            self.world.pets.remove(pet)
+        if pet in pet.world.pets:
+            pet.world.pets.remove(pet)
         self.card.hide(actor.window)
         actor.window.destroy()
         self.tailer.unwatch(sid)
@@ -394,7 +453,8 @@ class App:
             dt = mono - self.last
             self.last = mono
             now = time.time()
-            self.world.now = now
+            for world in self.screens.worlds:
+                world.now = now
             show = self.visible()
             gone = []
             for sid, actor in self.actors.items():
@@ -422,12 +482,49 @@ class App:
             log.exception("frame failed")
         return True
 
+    FADED, FADED_ALERT = 0.12, 0.45        # a pet that needs you stays noticeable
+
+    def _tty_of(self, state):
+        """The session's terminal; before its first hook event only its process knows."""
+        if state is None:
+            return ""
+        tty = (state.term or {}).get("tty")
+        if tty or not state.pid:
+            return tty or ""
+        if state.pid not in self.pid_ttys:
+            from .focus import term_from_pid
+            self.pid_ttys[state.pid] = term_from_pid(state.pid).get("tty") or ""
+        return self.pid_ttys[state.pid]
+
+    def on_typing(self):
+        """Give the screen back while the user types in a session's terminal."""
+        try:
+            ttys = [self._tty_of(a.pet.session) for a in self.actors.values()]
+            typing = self.typing.poll(ttys, time.time()) and bool(self.cfg.get("fade_typing", True))
+            if typing and not self.typing_now:
+                self.card.hide()
+            self.typing_now = typing
+            for actor in self.actors.values():
+                needy = actor.pet.mode == "alert"
+                actor.window.fade(1.0 if not typing else self.FADED_ALERT if needy else self.FADED)
+        except Exception:
+            log.exception("typing check failed")
+        return True
+
+    def pet_moved(self, pet):
+        for actor in self.actors.values():
+            if actor.pet is pet:
+                actor.acc = 1.0
+        self._schedule_frames()
+
     def on_second(self):
         try:
             self.seconds += 1
             now = time.time()
             if self.demo is not None:
                 self.demo.step(now)
+            if self.scene is not None:
+                self._scene_tick(now)
             self.tracker.tick(now)
             self.tracker.feed_registry(self.registry.poll())
             if self.seconds % 2 == 0:
@@ -554,18 +651,81 @@ class App:
         self.last_focus_result = done
         return done
 
+    # -- scenes ---------------------------------------------------------------
+
+    SCENE_CAST = ("trump", "melania")
+
+    def _scene_actor(self, species, world=None):
+        """Somebody (on that screen) who is free to play this part."""
+        for actor in self.actors.values():
+            pet = actor.pet
+            if (pet.design.species == species and not actor.hidden and pet._target_mode()[0] == "idle"
+                    and not (pet.leaving or pet.held or pet.airborne) and world in (None, pet.world)):
+                return actor
+        return None
+
+    def start_scene(self, move=""):
+        """Donald courts Melania, now. Whoever is missing or busy is played by a guest."""
+        from .demo import Demo
+        now = time.time()
+        if self.scene is not None:                  # already on its way
+            self.scene["move"] = move or self.scene["move"]
+            return {"ok": True, "guests": []}
+        stages = [a.pet.world for a in map(self._scene_actor, self.SCENE_CAST) if a] + [self.screens.default]
+        both = [w for w in self.screens.worlds if all(self._scene_actor(who, w) for who in self.SCENE_CAST)]
+        world = (both + stages)[0]
+        missing = [who for who in self.SCENE_CAST if self._scene_actor(who, world) is None]
+        if len(self.actors) + len(missing) > int(self.cfg.get("max_pets", 12)):
+            return {"ok": False, "error": "the screen is full (see the max_pets setting)"}
+        if missing:
+            if self.demo is None:
+                self.demo = Demo(self.tracker)
+            self.demo.add_guests(missing, now, 300.0)
+        self.scene = {"move": move, "until": now + 40.0, "world": world}
+        self._scene_tick(now)
+        return {"ok": True, "guests": missing}
+
+    def _scene_tick(self, now):
+        if self.scene["world"] not in self.screens.worlds:         # unplugged meanwhile
+            self.scene["world"] = self.screens.default
+        donald, melania = (self._scene_actor(who, self.scene["world"]) for who in self.SCENE_CAST)
+        if donald and melania and donald.pet.phase == melania.pet.phase == "live":
+            move, self.scene = self.scene["move"], None
+            donald.pet.trait.start_court(donald.pet, melania.pet, move)
+            donald.acc = melania.acc = 1.0
+            self._schedule_frames()
+        elif now > self.scene["until"]:
+            log.info("scene called off: the cast never got together")
+            self.scene = None
+
+    def stop_scene(self):
+        self.scene = None
+        for actor in self.actors.values():
+            pet = actor.pet
+            if pet.idle in ("court", "storm"):
+                pet.react = None
+                pet.idle, pet.idle_t, pet.idle_dur, pet.idle_data = "stand", 0.0, 2.0, {}
+                pet.next_court = time.time() + 120.0
+        if self.demo is not None:
+            self.demo.stop()
+            self.demo = None
+        return {"ok": True}
+
     def open_studio(self, pet=None, key=None):
+        target = key or (pet.profile.key if pet else None)
+        self._open_window(["design"] + (["--key", target] if target else []))
+
+    def _open_window(self, command):
+        """Run one of the CLI's windows as its own process."""
+        from . import gtkui
         env = dict(os.environ)
         env.pop("GDK_BACKEND", None)
-        argv = [sys.executable, "-I", os.path.join(paths.APP_ROOT, "bin", "claude-pets"), "design"]
-        target = key or (pet.profile.key if pet else None)
-        if target:
-            argv += ["--key", target]
+        argv = gtkui.command(*command)
         try:
             subprocess.Popen(argv, env=env, cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True)
         except OSError:
-            log.exception("could not open the studio")
+            log.exception("could not open the window")
 
     def show_menu(self, window, event):
         Gtk, GLib = self.Gtk, self.GLib
@@ -586,8 +746,23 @@ class App:
         add("Go to its terminal", lambda: self.focus_session(pet, getattr(event, "time", 0)))
         add(pet.trait.poke_label.format(name=pet.name), lambda: self.pet_petted(pet))
         add("Give a treat", pet.treat)
+        if pet.design.species in self.SCENE_CAST:
+            add("Donald tries his luck with Melania", self.start_scene)
         add("Design %s…" % pet.name, lambda: self.open_studio(pet))
         menu.append(Gtk.SeparatorMenuItem())
+        submenus = []
+        if len(self.screens.worlds) > 1:
+            item = Gtk.MenuItem(label="Move to screen")
+            places = Gtk.Menu()
+            for info in self.screens.describe():
+                if info["name"] == pet.world.name:
+                    continue
+                place = Gtk.MenuItem(label="%s (%d × %d)" % (info["name"], info["width"], info["height"]))
+                place.connect("activate", lambda _i, name=info["name"]: self.move_to_screen(pet, name))
+                places.append(place)
+            item.set_submenu(places)
+            menu.append(item)
+            submenus.append(places)
         if actor is not None:
             add("Tuck this pet away", lambda: self.set_actor_hidden(actor, True))
         add("Hide all pets for an hour", lambda: self.hide_for(3600))
@@ -602,6 +777,8 @@ class App:
             sub.append(radio)
         bubbles.set_submenu(sub)
         menu.append(bubbles)
+        add("Choose who appears…", lambda: self._open_window(["lineup"]))
+        add("Settings…", lambda: self._open_window(["settings"]))
         menu.append(Gtk.SeparatorMenuItem())
         add("Quit Claude Pets", lambda: self.quit(stopped=True))
         menu.show_all()
@@ -625,11 +802,22 @@ class App:
                 state["timer"] = 0
             return False
 
-        for widget in (menu, sub):
+        for widget in [menu, sub] + submenus:
             widget.connect("leave-notify-event", on_leave)
             widget.connect("enter-notify-event", on_enter)
         menu.connect("hide", lambda *_a: on_enter())
         menu.popup_at_pointer(event)
+
+    def move_to_screen(self, pet, name):
+        world = self.screens.find(name)
+        if world is None or pet.leaving:
+            return False
+        if world is not pet.world:
+            self.card.hide()
+            pet.go_to(world)
+        self.screens.pin(pet)
+        self.pet_moved(pet)
+        return True
 
     def set_actor_hidden(self, actor, hidden):
         actor.hidden = hidden
@@ -651,14 +839,22 @@ class App:
         self.reload_config()
 
     def reload_config(self):
-        old_scale = self.world.scale
+        old_scale, old_screen = self.screens.default.scale, self.cfg.get("screen")
+        old_top = self.screens.default.on_top
         self.cfg = config_mod.load()
         self.store.cast = self.cfg.get("cast", "mixed")
-        self.world.config = self.cfg
-        self.world.scale = self.cfg["scale"]
+        self.store.disabled = tuple(self._names("disabled"))
+        self.screens.configure(self.cfg)
         self.theme = self.Theme(self._scheme())
+        if self.cfg.get("screen") != old_screen:
+            for pet, world in self.screens.arrange([a.pet for a in self.actors.values()], afresh=True):
+                pet.go_to(world)
+        turned = (self.cfg["ground"] == "top") != old_top
+        if turned:
+            for actor in self.actors.values():
+                actor.pet.change_ground()
         self._on_monitors()
-        if abs(old_scale - self.world.scale) > 1e-6:
+        if turned or abs(old_scale - self.cfg["scale"]) > 1e-6:
             self.rebuild_windows()
         self._wake_all()
 
@@ -763,7 +959,7 @@ class App:
         out = {
             "session_id": sid, "key": prof.key, "name": prof.name, "species": prof.design.species,
             "project": prof.project, "cwd": prof.cwd, "level": prof.level, "xp": prof.xp,
-            "hidden": actor.hidden, "x": round(pet.x), "y": round(pet.y), "mode": pet.mode,
+            "hidden": actor.hidden, "x": round(pet.x), "y": round(pet.y), "screen": pet.world.name, "mode": pet.mode,
             "doing": pet.status_line(time.time()), "fps": actor.fps, "render_ms_per_s": round(actor.cost_ms, 1),
             "idle_action": pet.idle if pet.mode == "idle" else "",
         }
@@ -783,8 +979,8 @@ class App:
         if cmd in ("status", "list"):
             return {
                 "ok": True, "pid": os.getpid(), "uptime": round(time.time() - self.started),
-                "visible": self.visible(), "hidden_for": max(0, round(self.hidden_until - time.time())),
-                "scale": self.world.scale, "frame_ms": self.frame_ms,
+                "visible": self.visible(), "typing": self.typing_now, "hidden_for": max(0, round(self.hidden_until - time.time())),
+                "scale": self.cfg["scale"], "frame_ms": self.frame_ms, "screens": self.screens.describe(),
                 "pets": [self.describe(sid, a) for sid, a in self.actors.items()],
             }
         if cmd == "quit":
@@ -802,6 +998,15 @@ class App:
         if cmd == "reload":
             self.reload_config()
             return {"ok": True}
+        if cmd == "screens":
+            return {"ok": True, "screens": self.screens.describe()}
+        if cmd == "move":
+            actor = self._find_actor(args.get("target"))
+            if actor is None:
+                return {"ok": False, "error": "no pet matches %r" % (args.get("target"),)}
+            if not self.move_to_screen(actor.pet, args.get("screen")):
+                return {"ok": False, "error": "no screen %r; `claude-pets move` lists them" % (args.get("screen"),)}
+            return {"ok": True, "name": actor.pet.name, "screen": actor.pet.world.name}
         if cmd == "design":
             target = args.get("target") or args.get("session_id") or args.get("key")
             actor = self._find_actor(target)
@@ -845,6 +1050,8 @@ class App:
             actor.acc = 1.0
             self._schedule_frames()
             return {"ok": True, "name": actor.pet.name}
+        if cmd == "scene":
+            return self.stop_scene() if args.get("stop") else self.start_scene(str(args.get("move") or ""))
         if cmd == "demo":
             from .demo import Demo
             if args.get("stop"):
@@ -878,6 +1085,7 @@ class App:
         GLib = self.GLib
         self.listen()
         GLib.timeout_add(1000, self.on_second)
+        GLib.timeout_add(300, self.on_typing)
         try:
             import gi
             gi.require_version("GLibUnix", "2.0")

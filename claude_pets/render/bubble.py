@@ -38,8 +38,11 @@ def make_layout(cr, text, desc, max_width=None, lines=1):
 
 
 def draw_bubble(cr, cx, bottom, text, style, theme, alpha=1.0, pop=1.0, max_width=210.0,
-                min_x=None, max_x=None):
-    """Draw a bubble whose tail tip sits at (cx, bottom). Returns its box."""
+                min_x=None, max_x=None, below=False):
+    """Draw a bubble whose tail tip sits at (cx, bottom). Returns its box.
+
+    With ``below`` it hangs under that point instead, with the tail pointing up.
+    """
     if style not in STYLES:
         style = "say"
     layout = make_layout(cr, text, BUBBLE_FONT, max_width, lines=2)
@@ -51,7 +54,8 @@ def draw_bubble(cr, cx, bottom, text, style, theme, alpha=1.0, pop=1.0, max_widt
         x = max(min_x, x)
     if max_x is not None:
         x = min(max_x - w, x)
-    y = bottom - tail - h
+    y = bottom + tail if below else bottom - tail - h
+    root, out = (y, -1.0) if below else (y + h, 1.0)      # where the tail starts, and its direction
     tip_x = min(max(cx, x + 14), x + w - 14)
     radius = min(13.0, h / 2.0)
     bg = theme.color("bubble-%s-bg" % style)
@@ -69,13 +73,13 @@ def draw_bubble(cr, cx, bottom, text, style, theme, alpha=1.0, pop=1.0, max_widt
     def body(offset=0.0):
         rounded_rect(cr, x, y + offset, w, h, radius)
         if style == "think":
-            ellipse(cr, tip_x + 1, y + h + 3.2 + offset, 3.0, 2.6)
-            ellipse(cr, tip_x - 2.5, y + h + 8.0 + offset, 1.8, 1.6)
+            ellipse(cr, tip_x + 1, root + 3.2 * out + offset, 3.0, 2.6)
+            ellipse(cr, tip_x - 2.5, root + 8.0 * out + offset, 1.8, 1.6)
         else:
             cr.new_sub_path()
-            cr.move_to(tip_x - 6.5, y + h - 1 + offset)
-            cr.line_to(tip_x, y + h + tail + offset)
-            cr.line_to(tip_x + 6.5, y + h - 1 + offset)
+            cr.move_to(tip_x - 6.5 * out, root - out + offset)       # wound like the box, so they merge
+            cr.line_to(tip_x, root + tail * out + offset)
+            cr.line_to(tip_x + 6.5 * out, root - out + offset)
             cr.close_path()
 
     body(2.0)
@@ -95,7 +99,7 @@ def draw_bubble(cr, cx, bottom, text, style, theme, alpha=1.0, pop=1.0, max_widt
         cr.pop_group_to_source()
         cr.paint_with_alpha(max(0.0, alpha))
     cr.restore()
-    return (x, y, w, h + tail)
+    return (x, y - tail if below else y, w, h + tail)
 
 
 def _meter(cr, theme, x, y, w, label, value, token, text=None):

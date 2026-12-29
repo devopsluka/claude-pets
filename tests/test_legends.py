@@ -234,6 +234,45 @@ class SignatureTests(LegendCase):
         self.assertTrue(melania.trait.visit(melania, donald))
         self.assertEqual(melania.react[3]["name"], "brush_off")
 
+    def test_donald_courts_gets_slapped_and_tries_again(self):
+        donald = self.pet("trump", x=500)
+        melania = self.pet("melania", x=700)
+        donald.trait.start_court(donald, melania)
+        moves, sides, embarrassed = [], [], 0
+        last = None
+        for _ in range(int(240 * 30)):
+            self.run_for(1 / 30)
+            react = donald.react
+            if react is not last and react and react[0] == "sig":
+                if react[3]["name"] == "woo":
+                    moves.append(react[3]["how"])
+                    self.assertEqual(melania.react[3]["name"], "slap")
+                    self.assertLess(abs(donald.x - melania.x), 90)
+                    sides.append(melania.idle_data["x"] > 960)
+                elif react[3]["name"] == "embarrassed":
+                    embarrassed += 1
+            last = react
+            if donald.idle != "court":
+                break
+        self.assertEqual(moves, ["hand", "kiss", "rose"])
+        self.assertEqual(sides, [True, False, True])            # always off to the other side
+        self.assertEqual(embarrassed, 3)
+        self.assertGreater(donald.next_court, self.now + 100)   # gives it a rest, then may try again
+        self.assertIsNone(donald.trait.next_idle(donald, self.now))
+        self.assertEqual(donald.trait.next_idle(donald, donald.next_court + 1)[0], "court")
+
+    def test_courting_stops_when_she_has_work_to_do(self):
+        donald = self.pet("trump", x=300)
+        melania = self.pet("melania", x=1500)
+        donald.trait.start_court(donald, melania, "kiss")
+        self.run_for(1)
+        self.assertEqual(donald.idle, "court")
+        melania.on_session(state(A.WAITING, now=self.now, needs_user=True, needs_reason="permission"), [])
+        self.run_for(0.5)
+        self.assertEqual(melania.mode, "alert")
+        self.assertNotEqual(donald.idle, "court")
+        self.assertIsNone(donald.trait.next_idle(donald, self.now + 999))
+
     def test_poking_melania_twice_gets_the_side_eye(self):
         melania = self.pet("melania", x=900)
         melania.petted(self.now)
