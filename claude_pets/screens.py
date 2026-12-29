@@ -16,7 +16,7 @@ class Monitor:
     name: str
     area: tuple                 # x, y, width, height of the whole monitor
     top: float                  # below the panel
-    floor: float                # above the dock
+    bottom: float               # above the dock
     primary: bool = False
 
 
@@ -41,11 +41,12 @@ class Screens:
             x, y, width, height = (float(v) for v in m.area)
             w = old.get(m.name)
             if w is None:
-                w = World(x, m.top, x + width, m.floor, self.config.get("scale", 1.0), self.config, self.rng)
+                w = World(x, m.top, x + width, m.bottom, self.config.get("scale", 1.0), self.config, self.rng)
                 w.name, w.screens = m.name, self
             for pet in w.pets:                  # the screen moved: so do the pets on it
                 pet.shift(x - w.left)
-            w.left, w.top, w.right, w.floor = x, float(m.top), x + width, float(m.floor)
+            w.left, w.top, w.right = x, float(m.top), x + width
+            w.set_ground(m.bottom, self.config.get("ground") == "top", self.config.get("floor_offset", 0))
             w.area = (x, y, width, height)
             self.worlds.append(w)
         first = next((m.name for m in monitors if m.primary), self.worlds[0].name)

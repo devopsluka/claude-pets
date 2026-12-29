@@ -155,7 +155,8 @@ session id; inside a session the default is always "my pet".
 | `headless` | `true` | pets for `claude -p` / SDK sessions too |
 | `sleep_after` | `600` | idle seconds before a nap |
 | `screen` | `primary` | where pets appear: `primary`, `spread` (over all screens) or a monitor's name |
-| `floor_offset` | `0` | raise the floor above the screen bottom (px), e.g. over a dock |
+| `ground` | `bottom` | the edge pets live along: `bottom` or `top` (bubbles then hang below them) |
+| `floor_offset` | `0` | distance from that edge (px), e.g. to clear a dock or title bars |
 | `show_prompt` | `true` | latest prompt snippet in the hover card |
 | `click` | `terminal` | what a click does: `terminal` (go to the session's terminal) or `pet` (then double-click goes to the terminal) |
 | `cast` | `mixed` | who hatches for a new project: `animals`, `legends` or `mixed` |

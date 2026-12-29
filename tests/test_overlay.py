@@ -3,6 +3,7 @@
 import os
 import random
 import tempfile
+import time
 import types
 import unittest
 
@@ -137,6 +138,27 @@ class PetWindowTests(unittest.TestCase):
         self.app.cfg["avoid_cursor"] = False
         self.window.on_enter(None, self.event())
         self.assertFalse(self.window.avoid_timer)
+
+    def test_along_the_top_the_bubble_hangs_below_the_pet(self):
+        from claude_pets.render import scene
+        world = self.pet.world
+        self.addCleanup(world.set_ground, world.bottom)
+        now = time.time()
+        self.pet.appear = 1.0
+        for on_top in (False, True):
+            world.set_ground(world.bottom, on_top)
+            self.pet.y = world.floor
+            self.pet.bubble = None
+            with_bubble = []
+            for bubble in (None, {"text": "Hello", "style": "say", "t0": now - 1, "until": now + 9, "sticky": False}):
+                self.pet.bubble = bubble
+                x0, y0, x1, y1 = scene.scene_extents(self.pet, self.window.width, self.window.height)
+                ground = scene.anchor(1.0, on_top)[1]
+                with_bubble.append((ground - y0, y1 - ground))
+            grew = [b - a > 20 for a, b in zip(*with_bubble)]
+            self.assertEqual(grew, [False, True] if on_top else [True, False])
+            self.window.sync(force=True)
+            self.assertEqual(self.window.pos[1] + scene.anchor(1.0, on_top)[1], round(self.pet.y))
 
     def test_fading_lets_the_pointer_through(self):
         self.window.on_enter(None, self.event())

@@ -78,7 +78,7 @@ class PetWindow:
 
     def sync(self, force=False):
         """Move the window so the pet's ground point lands on (pet.x, pet.y)."""
-        ax, ay = scene.anchor(self.scale)
+        ax, ay = scene.anchor(self.scale, self.pet.world.on_top)
         pet = self.pet
         left, top = pet.x - ax, pet.y - ay
         if pet.moving or pet.held or pet.airborne:
@@ -105,7 +105,7 @@ class PetWindow:
         """Only the pet itself takes the pointer, and nothing does while it is faded."""
         region = cairo.Region()
         if self.alpha_goal >= 1.0:
-            region = cairo.Region(cairo.RectangleInt(*scene.body_rect(self.scale)))
+            region = cairo.Region(cairo.RectangleInt(*scene.body_rect(self.scale, self.pet.world.on_top)))
         self.win.input_shape_combine_region(region)
 
     def fade(self, goal):
@@ -250,7 +250,7 @@ class PetWindow:
             self.trail.append((event.time, event.x_root, event.y_root))
             del self.trail[:-6]
         else:
-            ax, ay = scene.anchor(self.scale)
+            ax, ay = scene.anchor(self.scale, self.pet.world.on_top)
             pet.pointer = ((event.x - ax) / self.scale, (event.y - ay) / self.scale)
             if not pet.hover and pet.dodge is None:     # it stopped with the pointer still on it
                 self.on_enter(None, event)
@@ -317,10 +317,11 @@ class CardWindow:
         pet = pet_window.pet
         world = pet.world
         x = int(min(max(pet.x - self.width / 2, world.left + 4), world.right - self.width - 4))
-        y = int(pet.y - 128 * world.scale - self.height)
-        if pet.bubble:
-            y -= int(46 * max(1.0, world.scale * 0.9))
-        y = max(int(world.top) + 4, y)
+        bubble = int(46 * max(1.0, world.scale * 0.9)) if pet.bubble else 0
+        if world.on_top:
+            y = min(int(pet.y + 14 * world.scale) + bubble, int(world.bottom) - self.height)
+        else:
+            y = max(int(world.top) + 4, int(pet.y - 128 * world.scale - self.height) - bubble)
         self.shown_at = time.time()
         self.win.move(x, y)
         self.win.show()

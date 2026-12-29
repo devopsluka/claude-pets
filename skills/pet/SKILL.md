@@ -49,7 +49,8 @@ User's request: $ARGUMENTS
 Settings worth knowing: `scale` (0.6–2.0), `bubbles` (all / important / off),
 `gravity` (false = pets stay where you drop them), `wander`, `social`,
 `sticker_rim`, `headless` (pets for `claude -p` runs), `sleep_after` (seconds),
-`floor_offset` (px), `screen` (where pets appear: `primary`, `spread` or a
+`ground` (`bottom` / `top`: the edge of the screen pets live along),
+`floor_offset` (px away from that edge), `screen` (where pets appear: `primary`, `spread` or a
 monitor's name), `theme` (auto / dark / light), `click` (`terminal` = a
 click raises the session's terminal, `pet` = a click pets it), `cast` (who
 hatches for new projects: `animals`, `legends` or `mixed`), `avoid_cursor` /

@@ -74,6 +74,23 @@ class AppTests(unittest.TestCase):
         self.assertFalse(held.held)
         self.assertEqual(self.app._rebuild_timer, 0)
 
+    def test_changing_the_ground_sends_everybody_there(self):
+        from claude_pets import config as config_mod
+        self.hook("SessionStart", source="startup")
+        actor = self.app.actors["s1"]
+        pet, before = actor.pet, actor.window
+        pet.phase = "live"
+        low = pet.y
+        with mock.patch.object(config_mod, "load", lambda path=None: dict(config_mod.DEFAULTS, ground="top")):
+            self.app.command("reload", {})
+        self.assertTrue(pet.airborne)
+        self.assertEqual(pet.y, low)                        # on its way, not there in one jump
+        self.assertIsNot(actor.window, before)
+        for _ in range(180):
+            pet.update(1 / 30, time.time())
+        self.assertEqual(pet.y, pet.world.floor)
+        self.assertLess(pet.y, low / 2)
+
     def test_typing_fades_the_pets_even_before_the_first_hook(self):
         from claude_pets import focus
         self.hook("SessionStart", source="startup")

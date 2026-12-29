@@ -109,6 +109,46 @@ class ScreensTests(unittest.TestCase):
         self.assertIs(pet.world, self.tall)
         self.assertGreater(pet.x, 5120)
 
+    def test_living_along_the_top(self):
+        pet = self.pet()
+        self.screens.configure(dict(self.cfg, ground="top"))
+        pet.change_ground()
+        self.screens.update([WIDE, TALL])
+        self.assertEqual((self.wide.floor, self.tall.floor), (32 + 128, 128))
+        heights = []
+        for _ in range(120):
+            pet.update(1 / 30, 1000.0)
+            heights.append(pet.y)
+        self.assertEqual((heights[-1], pet.airborne), (160, False))         # floated up ...
+        self.assertGreater(min(heights), 120)                               # ... without leaving the screen
+        pet.grab(pet.x, 100)
+        pet.drag_to(2000, 1000)
+        self.run_for(pet, 1)
+        pet.release(0, 1600)                                                # thrown down: comes back up
+        peak = 0
+        for _ in range(150):
+            pet.update(1 / 30, 1000.0)
+            peak = max(peak, pet.y)
+        self.assertLessEqual(peak, 1434)
+        self.assertEqual((pet.y, pet.airborne), (160, False))
+        self.screens.configure(dict(self.cfg, floor_offset=50))
+        pet.change_ground()
+        self.screens.update([WIDE, TALL])
+        self.run_for(pet, 5)
+        self.assertEqual(pet.y, 1434 - 50)
+
+    def test_staying_put_without_gravity_works_along_the_top(self):
+        self.screens.configure(dict(self.cfg, ground="top", gravity=False))
+        self.screens.update([WIDE, TALL])
+        pet = self.pet()
+        self.assertEqual(pet.y, 160)
+        pet.grab(2000, 100)
+        pet.drag_to(2000, 700)
+        self.run_for(pet, 1)
+        pet.release(0, 0)
+        self.assertAlmostEqual(pet._rest_y(), pet.y, delta=0.01)
+        self.assertGreater(pet.y, 600)
+
     def test_unplugging_and_plugging_back_in(self):
         stays, moved = self.pet(), self.pet(screen="HDMI-1", home=0.5)
         self.assertIs(moved.world, self.tall)

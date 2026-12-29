@@ -151,8 +151,8 @@ class App:
             while name in names:                        # two alike: keep them apart
                 name += "'"
             names.add(name)
-            floor = work.y + work.height - 6 - int(self.cfg.get("floor_offset", 0))
-            out.append(Monitor(name, (geo.x, geo.y, geo.width, geo.height), work.y, floor, monitor.is_primary()))
+            out.append(Monitor(name, (geo.x, geo.y, geo.width, geo.height), work.y, work.y + work.height - 6,
+                               monitor.is_primary()))
         return out
 
     REBUILD_DELAY_MS = 1500
@@ -837,7 +837,8 @@ class App:
         self.reload_config()
 
     def reload_config(self):
-        old_scale, old_screen = self.cfg["scale"], self.cfg.get("screen")
+        old_scale, old_screen = self.screens.default.scale, self.cfg.get("screen")
+        old_top = self.screens.default.on_top
         self.cfg = config_mod.load()
         self.store.cast = self.cfg.get("cast", "mixed")
         self.store.disabled = tuple(self._names("disabled"))
@@ -846,8 +847,12 @@ class App:
         if self.cfg.get("screen") != old_screen:
             for pet, world in self.screens.arrange([a.pet for a in self.actors.values()], afresh=True):
                 pet.go_to(world)
+        turned = (self.cfg["ground"] == "top") != old_top
+        if turned:
+            for actor in self.actors.values():
+                actor.pet.change_ground()
         self._on_monitors()
-        if abs(old_scale - self.cfg["scale"]) > 1e-6:
+        if turned or abs(old_scale - self.cfg["scale"]) > 1e-6:
             self.rebuild_windows()
         self._wake_all()
 

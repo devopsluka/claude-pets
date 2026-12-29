@@ -18,6 +18,7 @@ from .render.creature import GRAB_Y, SPECIES, Pose
 from .render.fx import GREEN, Particles
 
 GRAVITY = 2600.0        # px/s²
+HEADROOM = 128.0        # pet units between the top of the screen and a floor up there
 WALK_SPEED = 40.0       # pet units / s
 RUN_SPEED = 130.0
 INF = float("inf")
@@ -91,7 +92,7 @@ def fmt_duration(seconds):
 
 
 class World:
-    """The strip of desktop some pets live on: the bottom of one monitor (all values in screen px)."""
+    """The strip of desktop some pets live on: the bottom (or top) of one monitor (all values in screen px)."""
 
     name = ""
     screens = None                         # the Screens it belongs to; None when it is the only one
@@ -102,12 +103,25 @@ class World:
         self.scale = float(scale)          # px per pet unit
         self.config = config or {}
         self.rng = rng or random.Random()
+        self.on_top = False                # the floor is a ledge along the top of the screen
+        self.bottom = self.floor
         self.pets = []
         self.now = 0.0
 
     @property
     def width(self):
         return self.right - self.left
+
+    def set_ground(self, bottom, on_top=False, offset=0.0):
+        """Put the floor ``offset`` px from the bottom of the screen, or from the top."""
+        self.on_top, self.bottom = on_top, float(bottom)
+        self.floor = self.top + HEADROOM * self.scale + offset if on_top else self.bottom - offset
+
+    @property
+    def perches(self):
+        """Highest and lowest place to stay without gravity. Along the top, bubbles hang below."""
+        lowest = self.bottom - 90.0 * self.scale if self.on_top else self.floor
+        return self.top + 110.0 * self.scale, lowest
 
     def clamp_x(self, x):
         margin = 42.0 * self.scale
@@ -283,7 +297,7 @@ class Pet:
     def _rest_y(self):
         w = self.world
         if not w.config.get("gravity", True) and self.profile.perch >= 0:
-            return clamp(w.top + self.profile.perch * (w.floor - w.top), w.top + 110 * w.scale, w.floor)
+            return clamp(w.top + self.profile.perch * (w.perches[1] - w.top), *w.perches)
         return w.floor
 
     def cfg(self, key, default=None):
@@ -551,6 +565,15 @@ class Pet:
             self.idle, self.idle_t, self.idle_dur = "stand", 0.0, 3.0
         return True
 
+    def change_ground(self):
+        """The floor is somewhere else now: fall down, or float up, to it."""
+        if self.phase == "live" and not self.held and self.world.config.get("gravity", True):
+            self.airborne = True
+            self.vx = self.vy = 0.0
+            self.dodge = self.react = None
+            self.asleep = False
+            self.idle, self.idle_t, self.idle_dur, self.idle_data = "stand", 0.0, 2.0, {}
+
     def drag_to(self, px, py):
         self.hold_target = (px, py)
 
@@ -568,8 +591,8 @@ class Pet:
             self.vx = clamp(vx, -1600, 1600)
             self.vy = clamp(vy, -1600, 1600)
         else:
-            self.y = clamp(self.y, w.top + 110 * w.scale, w.floor)
-            self.profile.perch = (self.y - w.top) / max(1.0, w.floor - w.top)
+            self.y = clamp(self.y, *w.perches)
+            self.profile.perch = (self.y - w.top) / max(1.0, w.perches[1] - w.top)
             self._settle_home()
 
     def _settle_home(self):
@@ -694,9 +717,17 @@ class Pet:
 
     def _update_fall(self, p, dt):
         w = self.world
-        self.vy += GRAVITY * dt
+        rising = w.on_top and self.y > w.floor + 0.5      # below its floor: it floats up to it
+        if rising:
+            self.vy = max(self.vy - GRAVITY * 0.7 * dt, -1100.0)
+        else:
+            self.vy += GRAVITY * dt
         self.x += self.vx * dt
         self.y += self.vy * dt
+        if rising and self.y > w.bottom:
+            self.y, self.vy = w.bottom, -abs(self.vy) * 0.3
+        elif rising and self.y <= w.floor:
+            self.y, self.vy = w.floor, max(self.vy, -300.0)       # a small hop onto the ledge
         lo, hi = w.left + 30 * w.scale, w.right - 30 * w.scale
         side = -1 if self.x < lo else 1 if self.x > hi else 0
         if side and w.screens is not None and self.vx * side > 300:
@@ -717,7 +748,7 @@ class Pet:
         p.arm_l = p.arm_r = 2.5
         p.eye, p.mouth = "wide", "o"
         p.foot_l, p.foot_r = (-1, 2.5), (1, 2.5)
-        if self.y >= w.floor:
+        if not rising and self.y >= w.floor:
             impact = self.vy
             self.y = w.floor
             if impact > 520 and abs(self.vy) > 0:

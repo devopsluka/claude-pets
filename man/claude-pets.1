@@ -277,9 +277,14 @@ Where pets appear:
 Pets you moved to another screen yourself stay there.
 If a screen is unplugged, its pets wait on another one and return with it.
 .TP
+.BR ground " (default: " bottom )
+The edge of the screen that pets live along:
+.BR bottom " or " top .
+At the top, their speech bubbles hang below them.
+.TP
 .BR floor_offset " (default: " 0 )
-Pixels to raise the floor above the bottom of the screen, for example to clear
-a dock.
+Pixels to keep between the pets' floor and that edge, for example to clear a
+dock or the title bars of your windows.
 .SS Behaviour
 .TP
 .BR gravity " (default: " true )
