@@ -101,6 +101,13 @@ signature move — it replaces petting, and it also fires at fitting moments:
 | **Freddie Mercury** | "Ay-oh!" and a fist pump | never without his half mic stand; strikes a pose with it on long runs; raises it like a sceptre when tests pass |
 | **Dolly Parton** | winks — sparkles and "Hey there, honey!" | "Workin' 9 to 5" when the work starts; strums a guitar when a turn ends; admires her nails when idle |
 
+When Donald and Melania are both idle he courts her: he walks up and reaches for
+her hand, tries a kiss or brings a rose, gets slapped, and is embarrassed while
+she storms off to the other side of the screen — then he slowly follows and
+tries again. After three slaps he gives it a rest for a few minutes.
+`claude-pets scene` (or right-click either of them) starts it on the spot, with
+guests standing in for whoever is missing or busy.
+
 Turn any pet into one with `claude-pets design --set species=tyson` (also
 `snoop`, `pablo`, `einstein`, `tesla`, `arnold`, `trump`, `melania`, `miku`,
 `freddie`, `dolly`), in the studio under **Who**, or with
@@ -120,6 +127,7 @@ claude-pets hide [minutes]  · show · toggle
 claude-pets treat [pet]     · say <text> · focus [pet] · poke [pet]
 claude-pets config [key [value]]
 claude-pets lineup          window: who appears, and in what order
+claude-pets scene [hand|kiss|rose|stop]   Donald courts Melania, right now
 claude-pets demo [n|legends] [--for SECONDS]   pretend sessions, to watch them work (--stop to end)
 claude-pets gallery [dir]   render every species, face and pose to PNG sheets
 claude-pets start | stop | restart | doctor | install | uninstall

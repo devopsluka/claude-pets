@@ -112,6 +112,14 @@ class Demo:
                 self.fakes.append(_Fake(project, script, now))
         self.until = now + seconds if seconds > 0 else 0.0
 
+    def add_guests(self, names, now, seconds):
+        """Bring in characters that just stand around, for a scene."""
+        for name in names:
+            guest = _Fake(name, [(1e9, "Stop", {})], now)
+            guest.due = now
+            self.fakes.append(guest)
+        self.until = max(self.until, now + seconds)
+
     def stop(self):
         for fake in self.fakes:
             self._send(fake, "SessionEnd", {"reason": "other"}, 0.0)

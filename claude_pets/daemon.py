@@ -114,6 +114,7 @@ class App:
         self.seconds = 0
         self.menu = None
         self.demo = None
+        self.scene = None        # a scene waiting for its cast to arrive
         self.clock_helper = self.clock_window = None
         self.last_focus = {}
         self.last_focus_result = []
@@ -466,6 +467,8 @@ class App:
             now = time.time()
             if self.demo is not None:
                 self.demo.step(now)
+            if self.scene is not None:
+                self._scene_tick(now)
             self.tracker.tick(now)
             self.tracker.feed_registry(self.registry.poll())
             if self.seconds % 2 == 0:
@@ -592,6 +595,61 @@ class App:
         self.last_focus_result = done
         return done
 
+    # -- scenes ---------------------------------------------------------------
+
+    SCENE_CAST = ("trump", "melania")
+
+    def _scene_actor(self, species):
+        """Somebody on screen who is free to play this part."""
+        for actor in self.actors.values():
+            pet = actor.pet
+            if (pet.design.species == species and not actor.hidden and pet._target_mode()[0] == "idle"
+                    and not (pet.leaving or pet.held or pet.airborne)):
+                return actor
+        return None
+
+    def start_scene(self, move=""):
+        """Donald courts Melania, now. Whoever is missing or busy is played by a guest."""
+        from .demo import Demo
+        now = time.time()
+        if self.scene is not None:                  # already on its way
+            self.scene["move"] = move or self.scene["move"]
+            return {"ok": True, "guests": []}
+        missing = [who for who in self.SCENE_CAST if self._scene_actor(who) is None]
+        if len(self.actors) + len(missing) > int(self.cfg.get("max_pets", 12)):
+            return {"ok": False, "error": "the screen is full (see the max_pets setting)"}
+        if missing:
+            if self.demo is None:
+                self.demo = Demo(self.tracker)
+            self.demo.add_guests(missing, now, 300.0)
+        self.scene = {"move": move, "until": now + 40.0}
+        self._scene_tick(now)
+        return {"ok": True, "guests": missing}
+
+    def _scene_tick(self, now):
+        donald, melania = (self._scene_actor(who) for who in self.SCENE_CAST)
+        if donald and melania and donald.pet.phase == melania.pet.phase == "live":
+            move, self.scene = self.scene["move"], None
+            donald.pet.trait.start_court(donald.pet, melania.pet, move)
+            donald.acc = melania.acc = 1.0
+            self._schedule_frames()
+        elif now > self.scene["until"]:
+            log.info("scene called off: the cast never got together")
+            self.scene = None
+
+    def stop_scene(self):
+        self.scene = None
+        for actor in self.actors.values():
+            pet = actor.pet
+            if pet.idle in ("court", "storm"):
+                pet.react = None
+                pet.idle, pet.idle_t, pet.idle_dur, pet.idle_data = "stand", 0.0, 2.0, {}
+                pet.next_court = time.time() + 120.0
+        if self.demo is not None:
+            self.demo.stop()
+            self.demo = None
+        return {"ok": True}
+
     def open_studio(self, pet=None, key=None):
         target = key or (pet.profile.key if pet else None)
         self._open_window(["design"] + (["--key", target] if target else []))
@@ -626,6 +684,8 @@ class App:
         add("Go to its terminal", lambda: self.focus_session(pet, getattr(event, "time", 0)))
         add(pet.trait.poke_label.format(name=pet.name), lambda: self.pet_petted(pet))
         add("Give a treat", pet.treat)
+        if pet.design.species in self.SCENE_CAST:
+            add("Donald tries his luck with Melania", self.start_scene)
         add("Design %s…" % pet.name, lambda: self.open_studio(pet))
         menu.append(Gtk.SeparatorMenuItem())
         if actor is not None:
@@ -887,6 +947,8 @@ class App:
             actor.acc = 1.0
             self._schedule_frames()
             return {"ok": True, "name": actor.pet.name}
+        if cmd == "scene":
+            return self.stop_scene() if args.get("stop") else self.start_scene(str(args.get("move") or ""))
         if cmd == "demo":
             from .demo import Demo
             if args.get("stop"):

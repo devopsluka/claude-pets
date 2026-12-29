@@ -1060,6 +1060,21 @@ def _pen(cr, x, y, direction):
     cr.restore()
 
 
+def _rose(cr, x, y, direction):
+    green, red = rgb("#3E9B4A"), rgb("#E0282E")
+    cr.save()
+    cr.translate(x, y)
+    cr.rotate(0.25 * direction)
+    tube(cr, ((0, 5.0), (0, -13.0)), 1.8, green, outline_of(green), lw=0.8)
+    ellipse(cr, 3.0, -5.0, 3.2, 1.5, -0.5)
+    paint(cr, green, outline_of(green), 0.8)
+    ellipse(cr, 0, -16.0, 5.0, 4.6)
+    paint(cr, red, outline_of(red), 1.1)
+    ellipse(cr, 0, -17.0, 2.3, 1.7)
+    paint(cr, None, outline_of(red), 0.9)
+    cr.restore()
+
+
 def _leek(cr, x, y, angle):
     green, dark = rgb("#5DBB63"), rgb("#3E9B4A")
     cr.save()
@@ -1147,6 +1162,8 @@ def item(pt):
         _dumbbell(cr, x, y, pt.k)
     elif name == "pen":
         _pen(cr, x, y, direction)
+    elif name == "rose":
+        _rose(cr, x, y, direction)
     elif name == "leek":
         _leek(cr, x, y, pose.item_glow)
     elif name == "mic":

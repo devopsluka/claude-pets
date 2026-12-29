@@ -930,6 +930,10 @@ class Pet:
             if self.idle in ("yawn", "sleep"):
                 return "sleep", INF, {}
             return "yawn", 1.8, {}
+        if self.cfg("wander", True) and self.cfg("social", True) and self.cfg("gravity", True):
+            plan = self.trait.next_idle(self, now)
+            if plan:
+                return plan
         weights = dict(IDLE_WEIGHTS.get(emotion, IDLE_WEIGHTS["default"]))
         for key, bonus in PERSONALITY_BIAS.get(self.profile.personality, {}).items():
             if key in weights or bonus > 0:

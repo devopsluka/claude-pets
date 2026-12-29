@@ -107,6 +107,22 @@ class AppTests(unittest.TestCase):
         self.assertLessEqual(set(self.species()), {"fox", "miku"})
         self.assertEqual(self.app.store.get("/work/shop").design.species, "pablo")  # kept for later
 
+    def test_scene_brings_guests_and_starts(self):
+        reply = self.app.command("scene", {"move": "kiss"})
+        self.assertEqual(reply, {"ok": True, "guests": ["trump", "melania"]})
+        self.assertEqual(self.app.command("scene", {})["guests"], [])
+        now = time.time()
+        self.app.demo.step(now + 1)
+        for actor in self.app.actors.values():
+            actor.pet.phase = "live"
+        self.app._scene_tick(now + 1)
+        self.assertIsNone(self.app.scene)
+        donald = next(a.pet for a in self.app.actors.values() if a.pet.design.species == "trump")
+        self.assertEqual((donald.idle, donald.idle_data["move"]), ("court", "kiss"))
+        self.app.command("scene", {"stop": True})
+        self.assertNotEqual(donald.idle, "court")
+        self.assertIsNone(self.app.demo)
+
     def test_sessions_become_pets_and_leave_again(self):
         self.hook("SessionStart", source="startup")
         self.hook("SessionStart", sid="s2", source="startup")          # same project: a sibling

@@ -288,20 +288,36 @@ def cmd_poke(args):
     return _simple("poke", {"target": args.target or default_target()}, "Poked {name}.")
 
 
+def _ensure_daemon():
+    if daemon_running():
+        return True
+    try:
+        os.unlink(paths.STOPPED_FLAG)
+    except OSError:
+        pass
+    if spawn_daemon():
+        return True
+    print("Could not start the daemon; see %s" % paths.LOG_FILE, file=sys.stderr)
+    return False
+
+
 def cmd_lineup(_args):
     from .lineup import main as lineup_main
     return lineup_main()
 
 
+def cmd_scene(args):
+    if args.move == "stop":
+        return _simple("scene", {"stop": True}, "Scene over.")
+    if not _ensure_daemon():
+        return 1
+    return _simple("scene", {"move": args.move or ""},
+                   "Donald is going to try his luck with Melania. `claude-pets scene stop` ends it.")
+
+
 def cmd_demo(args):
-    if not daemon_running() and not args.stop:
-        try:
-            os.unlink(paths.STOPPED_FLAG)
-        except OSError:
-            pass
-        if not spawn_daemon():
-            print("Could not start the daemon; see %s" % paths.LOG_FILE, file=sys.stderr)
-            return 1
+    if not args.stop and not _ensure_daemon():
+        return 1
     if args.stop:
         return _simple("demo", {"stop": True}, "Demo sessions ended.")
     legends = str(args.count).lower() == "legends"
@@ -521,6 +537,10 @@ def build_parser():
     p.add_argument("--stop", action="store_true")
     p.set_defaults(fn=cmd_demo)
     sub.add_parser("lineup", help="window to choose who appears, and in what order").set_defaults(fn=cmd_lineup)
+    p = sub.add_parser("scene", help="Donald courts Melania, right now")
+    p.add_argument("move", nargs="?", choices=("hand", "kiss", "rose", "stop"),
+                   help="what he tries first (default: hand, then kiss, then a rose)")
+    p.set_defaults(fn=cmd_scene)
     p = sub.add_parser("poke", help="poke a pet: animals get petted, legends do their signature move")
     p.add_argument("target", nargs="?")
     p.set_defaults(fn=cmd_poke)
