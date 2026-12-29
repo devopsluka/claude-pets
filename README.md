@@ -128,6 +128,7 @@ claude-pets hide [minutes]  · show · toggle
 claude-pets treat [pet]     · say <text> · focus [pet] · poke [pet]
 claude-pets config [key [value]]
 claude-pets lineup          window: who appears, and in what order
+claude-pets move [screen [pet]]   send a pet to another screen (no arguments: list them)
 claude-pets scene [hand|kiss|rose|stop]   Donald courts Melania, right now
 claude-pets demo [n|legends] [--for SECONDS]   pretend sessions, to watch them work (--stop to end)
 claude-pets gallery [dir]   render every species, face and pose to PNG sheets
@@ -153,6 +154,7 @@ session id; inside a session the default is always "my pet".
 | `wander`, `social` | `true` | strolling; visiting each other |
 | `headless` | `true` | pets for `claude -p` / SDK sessions too |
 | `sleep_after` | `600` | idle seconds before a nap |
+| `screen` | `primary` | where pets appear: `primary`, `spread` (over all screens) or a monitor's name |
 | `floor_offset` | `0` | raise the floor above the screen bottom (px), e.g. over a dock |
 | `show_prompt` | `true` | latest prompt snippet in the hover card |
 | `click` | `terminal` | what a click does: `terminal` (go to the session's terminal) or `pet` (then double-click goes to the terminal) |
@@ -182,6 +184,10 @@ claude-pets config lineup ""                         # back to one pet per proje
 
 Both apply to sessions opened from then on; `claude-pets restart` recasts the
 ones already open.
+
+With several monitors, drag or throw a pet onto another screen (or right-click →
+*Move to screen*, or `claude-pets move`) and it lives there from then on. When
+that screen is unplugged the pet waits on another one, and goes back with it.
 
 Tip: bind `claude-pets toggle` to a keyboard shortcut (GNOME Settings →
 Keyboard → Custom Shortcuts) to hide the pets for a screen share or a film.
@@ -270,7 +276,7 @@ what that window shows.
 Layout: `claude_pets/` (`model.py` is the contract between the session core
 and the desktop side), `bin/`, `skills/`, `assets/`, `tests/`.
 
-Known limits: pets live on the primary monitor; raising a terminal relies on
+Known limits: pets walk about on their own screen only; raising a terminal relies on
 the routes above (kitty needs `allow_remote_control` and `listen_on`; other
 Wayland-native terminals without D-Bus activation only get the bell); a
 fullscreen video does not hide them — use `claude-pets toggle`.

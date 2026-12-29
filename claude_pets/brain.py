@@ -91,7 +91,11 @@ def fmt_duration(seconds):
 
 
 class World:
-    """The strip of desktop the pets live on (all values in screen px)."""
+    """The strip of desktop some pets live on: the bottom of one monitor (all values in screen px)."""
+
+    name = ""
+    screens = None                         # the Screens it belongs to; None when it is the only one
+    open_left = open_right = True          # nothing but the edge of the desktop on that side
 
     def __init__(self, left, top, right, floor, scale=1.0, config=None, rng=None):
         self.left, self.top, self.right, self.floor = float(left), float(top), float(right), float(floor)
@@ -108,6 +112,13 @@ class World:
     def clamp_x(self, x):
         margin = 42.0 * self.scale
         return clamp(x, self.left + margin, self.right - margin)
+
+    def entry_x(self, x):
+        """Where to walk in from to get to ``x``: just outside the nearest edge that has no other
+        screen behind it. None if there is no such edge."""
+        out = 60.0 * self.scale
+        edges = [e for e, free in ((self.left - out, self.open_left), (self.right + out, self.open_right)) if free]
+        return min(edges, key=lambda e: abs(e - x)) if edges else None
 
     def free_home(self, pet):
         """A resting spot near the bottom-right corner that nobody else uses."""
@@ -139,15 +150,7 @@ class Pet:
         self.bubble = None
         self.t = self.rng.uniform(0, 10)
         w = world
-        if profile.home >= 0:
-            self.home_x = w.clamp_x(w.left + profile.home * w.width)
-            for other in w.pets:
-                if other is not self and abs(other.home_x - self.home_x) < 70 * w.scale:
-                    self.home_x = w.free_home(self)
-                    break
-        else:
-            self.home_x = w.free_home(self)
-        self.x = self.home_x
+        self.home_x = self.x = self._find_home()
         self.y = self._rest_y()
         self.vx = self.vy = 0.0
         self.held = False
@@ -187,9 +190,9 @@ class Pet:
         self.dirty_profile = False
         self.want_focus = False
         self.first_seen = now
-        if entrance == "walk":
-            edge_left = (self.home_x - w.left) < (w.right - self.home_x)
-            self.x = (w.left - 60 * w.scale) if edge_left else (w.right + 60 * w.scale)
+        edge = w.entry_x(self.home_x)
+        if entrance == "walk" and edge is not None:
+            self.x = edge
             self.phase = "enter"
             self.appear = 1.0
         elif entrance == "hatch":
@@ -211,6 +214,46 @@ class Pet:
     def trait(self):
         """The character's signature behaviour (a plain pet has none)."""
         return legends.trait_for(self.profile.design.species)
+
+    def _find_home(self):
+        w = self.world
+        if self.profile.home >= 0:
+            x = w.clamp_x(w.left + self.profile.home * w.width)
+            if all(o is self or abs(o.home_x - x) >= 70 * w.scale for o in w.pets):
+                return x
+        return w.free_home(self)
+
+    def shift(self, dx):
+        """The whole screen moved by ``dx``."""
+        self.x += dx
+        self.home_x += dx
+        self.dodge = None
+        if "x" in self.idle_data:
+            self.idle_data["x"] += dx
+
+    def join(self, world):
+        """Belong to another screen from now on, without moving yet."""
+        if self in self.world.pets:
+            self.world.pets.remove(self)
+        self.world = world
+        world.pets.append(self)
+        self.dodge = None
+        self.idle, self.idle_t, self.idle_dur, self.idle_data = "stand", 0.0, 2.0, {}
+
+    def go_to(self, world, walk=True):
+        """Move to another screen: walk in from its edge, or pop up there."""
+        self.join(world)
+        self.held = self.airborne = False
+        self.react = None
+        self.home_x = self.x = self._find_home()
+        self.y = self._rest_y()
+        edge = world.entry_x(self.home_x) if walk else None
+        if edge is not None:
+            self.x, self.phase, self.phase_t, self.appear = edge, "enter", 0.0, 1.0
+        elif walk:
+            self.phase, self.phase_t, self.appear = "appear", 0.0, 0.0
+        elif self.phase == "enter":
+            self.phase = "live"
 
     def start_sig(self, move, duration, **data):
         """Start one of the character's own reactions."""
@@ -516,6 +559,10 @@ class Pet:
             return
         self.held = False
         w = self.world
+        if w.screens is not None and w.screens.at(*self.hold_target) is not w:      # carried to another screen
+            self.join(w.screens.at(*self.hold_target))
+            w = self.world
+            w.screens.pin(self)
         if w.config.get("gravity", True):
             self.airborne = True
             self.vx = clamp(vx, -1600, 1600)
@@ -651,6 +698,15 @@ class Pet:
         self.x += self.vx * dt
         self.y += self.vy * dt
         lo, hi = w.left + 30 * w.scale, w.right - 30 * w.scale
+        side = -1 if self.x < lo else 1 if self.x > hi else 0
+        if side and w.screens is not None and self.vx * side > 300:
+            over = w.screens.beside(w, side, self.y - 48 * w.scale)
+            if over is not None:                    # thrown onto the next screen
+                self.join(over)
+                over.screens.pin(self)
+                w = over
+                lo, hi = w.left + 30 * w.scale, w.right - 30 * w.scale
+                self.x = lo if side > 0 else hi
         if self.x < lo:
             self.x, self.vx = lo, abs(self.vx) * 0.5
         elif self.x > hi:

@@ -242,6 +242,13 @@ def cmd_config(args):
     if not args.value:
         print(config_mod.load()[args.key])
         return 0
+    if args.key == "screen":
+        known = (request("screens") or {}).get("screens")
+        names = ["primary", "spread"] + [s["name"] for s in known or []]
+        args.value = [next((n for n in names if n.lower() == " ".join(args.value).lower()), " ".join(args.value))]
+        if known and args.value[0] not in names:
+            print("Bad value: no such screen; choose from: %s" % ", ".join(names), file=sys.stderr)
+            return 1
     try:
         value = config_mod.set_value(args.key, " ".join(args.value))
     except ValueError as exc:
@@ -249,6 +256,19 @@ def cmd_config(args):
         return 1
     request("reload")
     print("%s = %s" % (args.key, value))
+    return 0
+
+
+def cmd_move(args):
+    if args.screen is not None:
+        return _simple("move", {"screen": args.screen, "target": args.target or default_target()},
+                       "{name} is on its way to {screen}.")
+    reply = request("screens")
+    if reply is None:
+        return _simple("screens", {}, "")               # says that nothing is running
+    for s in reply.get("screens", []):
+        print("%d  %-12s %d x %d%s  ·  %d pet(s)" % (
+            s["number"], s["name"], s["width"], s["height"], "  (primary)" if s["primary"] else "", s["pets"]))
     return 0
 
 
@@ -509,7 +529,7 @@ PET_HELP = "pet name, project, directory or session id (default: this session's 
 #: The overview printed by ``claude-pets --help``.
 COMMAND_GROUPS = (
     ("Looking after your pets", ("status", "list", "treat", "poke", "focus", "say")),
-    ("Who appears, and how they look", ("lineup", "design", "config")),
+    ("Who appears, and how they look", ("lineup", "design", "move", "config")),
     ("Hiding them", ("hide", "show", "toggle")),
     ("Watching them play", ("scene", "demo", "gallery")),
     ("Running and installing", ("start", "stop", "restart", "install", "uninstall", "doctor", "help")),
@@ -564,6 +584,10 @@ def build_parser():
     p.add_argument("key", nargs="?", help="setting to print or change (default: print them all)")
     p.add_argument("value", nargs="*", help="its new value; 'claude-pets help' explains every setting")
     p.set_defaults(fn=cmd_config)
+    p = sub.add_parser("move", help="send a pet to another screen, or list the screens")
+    p.add_argument("screen", nargs="?", help="name or number of the screen (default: list them)")
+    p.add_argument("target", nargs="?", metavar="pet", help=PET_HELP)
+    p.set_defaults(fn=cmd_move)
     p = sub.add_parser("say", help="make a pet say something")
     p.add_argument("text", nargs="+", help="what it says")
     p.add_argument("--target", metavar="PET", help=PET_HELP)

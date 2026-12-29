@@ -78,6 +78,12 @@ the pet is restyled right away, without the window.
 See
 .BR "Design options" .
 .TP
+\fBmove\fP [\fIscreen\fP [\fIpet\fP]]
+Send a pet to another screen, given by its name or number.
+The pet stays there, also in later sessions, until you move it back.
+You can also drag or throw it there.
+Without arguments, list the screens.
+.TP
 \fBconfig\fP [\fIkey\fP [\fIvalue\fP ...]]
 Print all settings, print one, or change one.
 See
@@ -261,6 +267,16 @@ goes to the session's terminal,
 .B pet
 pets the pet.
 .TP
+.BR screen " (default: " primary )
+Where pets appear:
+.B primary
+(the primary screen),
+.B spread
+(shared out over all screens) or the name of a screen, as listed by
+.BR "claude\-pets move" .
+Pets you moved to another screen yourself stay there.
+If a screen is unplugged, its pets wait on another one and return with it.
+.TP
 .BR floor_offset " (default: " 0 )
 Pixels to raise the floor above the bottom of the screen, for example to clear
 a dock.
@@ -381,6 +397,14 @@ Back to one pet per project:
 .RS 4
 .EX
 claude\-pets config lineup \(dq\(dq
+.EE
+.RE
+.PP
+Send Melania to the second screen from the left:
+.PP
+.RS 4
+.EX
+claude\-pets move 2 melania
 .EE
 .RE
 .PP

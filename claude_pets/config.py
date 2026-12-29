@@ -16,6 +16,7 @@ DEFAULTS = {
     "wander": True,           # idle pets stroll around
     "social": True,           # idle pets visit each other
     "headless": True,         # also show pets for `claude -p` / SDK sessions
+    "screen": "primary",      # where pets appear: "primary", "spread" (over all screens) or a monitor's name
     "floor_offset": 0,        # raise the "floor" above the screen bottom, px
     "sleep_after": 600,       # seconds of idle before a pet naps
     "show_prompt": True,      # show the latest prompt snippet in the hover card

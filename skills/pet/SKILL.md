@@ -37,6 +37,7 @@ User's request: $ARGUMENTS
 | pick who appears in a window (GUI) | `claude-pets lineup` (run it in the background) |
 | choose who appears, in what order | `claude-pets config lineup trump melania fox` (`""` = one pet per project again) |
 | never see a character | `claude-pets config disabled pablo ghost` (replaces the whole list; `""` = everyone allowed) |
+| list the screens · send a pet to another one | `claude-pets move` · `claude-pets move <screen> [pet]` |
 | make it say something | `claude-pets say <text>` |
 | jump to a pet's terminal | `claude-pets focus [pet]` |
 | settings | `claude-pets config` (list) · `claude-pets config <key> <value>` |
@@ -48,7 +49,8 @@ User's request: $ARGUMENTS
 Settings worth knowing: `scale` (0.6–2.0), `bubbles` (all / important / off),
 `gravity` (false = pets stay where you drop them), `wander`, `social`,
 `sticker_rim`, `headless` (pets for `claude -p` runs), `sleep_after` (seconds),
-`floor_offset` (px), `theme` (auto / dark / light), `click` (`terminal` = a
+`floor_offset` (px), `screen` (where pets appear: `primary`, `spread` or a
+monitor's name), `theme` (auto / dark / light), `click` (`terminal` = a
 click raises the session's terminal, `pet` = a click pets it), `cast` (who
 hatches for new projects: `animals`, `legends` or `mixed`), `avoid_cursor` /
 `avoid_delay` (pets step out from under a resting pointer after that many

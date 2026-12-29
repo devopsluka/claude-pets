@@ -720,7 +720,8 @@ class Trump(Trait):
         data = pet.idle_data
         friend = data["friend"]
         now = pet.world.now
-        if friend.gone or friend.leaving or friend.mode != "idle" or friend.asleep:
+        if (friend.gone or friend.leaving or friend.mode != "idle" or friend.asleep
+                or friend.world is not pet.world):
             pet.next_court = now + 60.0             # she has work to do: another time
             pet.idle_dur = 0.0
             return

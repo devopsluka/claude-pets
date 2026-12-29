@@ -201,6 +201,7 @@ class Profile:
     design: Design = field(default_factory=Design)
     home: float = -1.0          # preferred x as a fraction of the screen width; <0 = unset
     perch: float = -1.0         # y as a fraction of screen height when gravity is off
+    screen: str = ""            # the monitor the user put it on; "" = wherever the setting says
     hidden: bool = False
     stats: dict = field(default_factory=dict)
     persistent: bool = True
@@ -231,7 +232,7 @@ class Profile:
         return {
             "key": self.key, "cwd": self.cwd, "index": self.index, "name": self.name,
             "personality": self.personality, "design": asdict(self.design), "home": self.home,
-            "perch": self.perch, "hidden": self.hidden, "stats": self.stats,
+            "perch": self.perch, "screen": self.screen, "hidden": self.hidden, "stats": self.stats,
         }
 
 
@@ -276,6 +277,8 @@ class Store:
         for attr in ("home", "perch"):
             if isinstance(data.get(attr), (int, float)):
                 setattr(base, attr, float(data[attr]))
+        if isinstance(data.get("screen"), str):
+            base.screen = data["screen"]
         base.hidden = bool(data.get("hidden", False))
         if isinstance(data.get("stats"), dict):
             base.stats.update({k: v for k, v in data["stats"].items() if isinstance(v, (int, float))})
