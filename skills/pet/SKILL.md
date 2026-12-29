@@ -33,6 +33,9 @@ User's request: $ARGUMENTS
 | poke it (pets an animal; a legend does its signature move) | `claude-pets poke [pet]` |
 | turn it into a legend — "make him Mike Tyson" | `claude-pets design --set species=tyson` (also `snoop`, `pablo`, `einstein`, `tesla`, `arnold`, `trump`, `melania`, `miku`, `freddie`, `dolly`) |
 | see all the legends in action | `claude-pets demo legends --for 120` |
+| pick who appears in a window (GUI) | `claude-pets lineup` (run it in the background) |
+| choose who appears, in what order | `claude-pets config lineup trump melania fox` (`""` = one pet per project again) |
+| never see a character | `claude-pets config disabled pablo ghost` (replaces the whole list; `""` = everyone allowed) |
 | make it say something | `claude-pets say <text>` |
 | jump to a pet's terminal | `claude-pets focus [pet]` |
 | settings | `claude-pets config` (list) · `claude-pets config <key> <value>` |

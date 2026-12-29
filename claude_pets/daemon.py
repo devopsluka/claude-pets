@@ -88,6 +88,7 @@ class App:
         from .overlay import CardWindow
         from .registry import RegistryWatcher
         from .render.tokens import Theme
+        from . import cast as cast_mod
         from .store import Store
         from .tracker import SessionTracker
         from .transcript import TranscriptTailer
@@ -95,7 +96,8 @@ class App:
         self.Gdk, self.Gio, self.GLib, self.Gtk = Gdk, Gio, GLib, Gtk
         self.Theme = Theme
         self.cfg = config_mod.load()
-        self.store = Store(cast=self.cfg.get("cast", "mixed"))
+        self.cast_mod = cast_mod
+        self.store = Store(cast=self.cfg.get("cast", "mixed"), disabled=self._names("disabled"))
         self.tracker = SessionTracker()
         self.tracker.subscribe(self.on_session)
         self.registry = RegistryWatcher()
@@ -269,6 +271,35 @@ class App:
             return False
         return len(self.actors) < int(self.cfg.get("max_pets", 12))
 
+    def _names(self, key):
+        return self.cast_mod.parse(self.cfg.get(key, ""))[0]
+
+    def _stand_in(self, cwd, index):
+        """The character to send instead of the project's own pet, or None.
+
+        With a ``lineup`` every session gets the next one from it; without,
+        only a disabled pet is replaced (its profile stays as it is).
+        """
+        from .store import default_design, pet_key, pool_for
+        disabled = self._names("disabled")
+        order = [who for who in self._names("lineup") if who not in disabled]
+        if not order:
+            own = self.store.load_key(pet_key(cwd, index))
+            if own is None or own.design.species not in disabled:
+                return None
+            order = self.cast_mod.allowed(pool_for(self.store.cast), disabled)
+            first = order.index(default_design("%s#%d" % (cwd, index), self.store.cast, disabled).species)
+            order = order[first:] + order[:first]
+        out = [a.pet.design.species for a in self.actors.values() if not a.pet.leaving]
+        return self.cast_mod.pick(order, out)
+
+    def _character(self, species, cwd, persistent):
+        keys = {a.pet.profile.key for a in self.actors.values() if not a.pet.leaving}
+        slot = 1
+        while "cast-%s%s" % (species, "" if slot == 1 else "-%d" % slot) in keys:
+            slot += 1
+        return self.store.get_character(species, slot, cwd, persistent)
+
     def _spawn(self, state, signals):
         from .brain import Pet
         from .model import Signal
@@ -282,10 +313,17 @@ class App:
         index = 1
         while index in used:
             index += 1
-        fresh = self.store.load_key(pet_key(cwd, index)) is None
         demo = state.entrypoint == "demo"
-        profile = self.store.get(cwd, index, persistent=not state.headless and not demo)
-        if demo and os.path.basename(cwd) in SPECIES:      # demo sessions can ask for a character
+        persistent = not state.headless and not demo
+        guest = demo and os.path.basename(cwd) in SPECIES
+        stand_in = None if guest else self._stand_in(cwd, index)
+        if stand_in:
+            fresh = False
+            profile = self._character(stand_in, cwd, persistent)
+        else:
+            fresh = self.store.load_key(pet_key(cwd, index)) is None
+            profile = self.store.get(cwd, index, persistent=persistent)
+        if guest:                                          # demo sessions can ask for a character
             apply_changes(profile, {"species": os.path.basename(cwd), "accessory": "none"})
         entrance = "pop"
         now = time.time()
@@ -555,17 +593,19 @@ class App:
         return done
 
     def open_studio(self, pet=None, key=None):
+        target = key or (pet.profile.key if pet else None)
+        self._open_window(["design"] + (["--key", target] if target else []))
+
+    def _open_window(self, command):
+        """Run one of the CLI's windows as its own process."""
         env = dict(os.environ)
         env.pop("GDK_BACKEND", None)
-        argv = [sys.executable, "-I", os.path.join(paths.APP_ROOT, "bin", "claude-pets"), "design"]
-        target = key or (pet.profile.key if pet else None)
-        if target:
-            argv += ["--key", target]
+        argv = [sys.executable, "-I", os.path.join(paths.APP_ROOT, "bin", "claude-pets")] + command
         try:
             subprocess.Popen(argv, env=env, cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True)
         except OSError:
-            log.exception("could not open the studio")
+            log.exception("could not open the window")
 
     def show_menu(self, window, event):
         Gtk, GLib = self.Gtk, self.GLib
@@ -602,6 +642,7 @@ class App:
             sub.append(radio)
         bubbles.set_submenu(sub)
         menu.append(bubbles)
+        add("Choose who appears…", lambda: self._open_window(["lineup"]))
         menu.append(Gtk.SeparatorMenuItem())
         add("Quit Claude Pets", lambda: self.quit(stopped=True))
         menu.show_all()
@@ -654,6 +695,7 @@ class App:
         old_scale = self.world.scale
         self.cfg = config_mod.load()
         self.store.cast = self.cfg.get("cast", "mixed")
+        self.store.disabled = tuple(self._names("disabled"))
         self.world.config = self.cfg
         self.world.scale = self.cfg["scale"]
         self.theme = self.Theme(self._scheme())

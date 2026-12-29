@@ -235,11 +235,11 @@ def cmd_config(args):
     if args.key not in config_mod.DEFAULTS:
         print("Unknown setting %r. Known: %s" % (args.key, ", ".join(config_mod.DEFAULTS)), file=sys.stderr)
         return 1
-    if args.value is None:
+    if not args.value:
         print(config_mod.load()[args.key])
         return 0
     try:
-        value = config_mod.set_value(args.key, args.value)
+        value = config_mod.set_value(args.key, " ".join(args.value))
     except ValueError as exc:
         print("Bad value: %s" % exc, file=sys.stderr)
         return 1
@@ -286,6 +286,11 @@ def cmd_focus(args):
 
 def cmd_poke(args):
     return _simple("poke", {"target": args.target or default_target()}, "Poked {name}.")
+
+
+def cmd_lineup(_args):
+    from .lineup import main as lineup_main
+    return lineup_main()
 
 
 def cmd_demo(args):
@@ -498,7 +503,7 @@ def build_parser():
     p.set_defaults(fn=cmd_list)
     p = sub.add_parser("config", help="show or change settings")
     p.add_argument("key", nargs="?")
-    p.add_argument("value", nargs="?")
+    p.add_argument("value", nargs="*")
     p.set_defaults(fn=cmd_config)
     p = sub.add_parser("say", help="make a pet say something")
     p.add_argument("text", nargs="+")
@@ -515,6 +520,7 @@ def build_parser():
     p.add_argument("--for", dest="seconds", type=float, default=0, help="end by itself after this many seconds")
     p.add_argument("--stop", action="store_true")
     p.set_defaults(fn=cmd_demo)
+    sub.add_parser("lineup", help="window to choose who appears, and in what order").set_defaults(fn=cmd_lineup)
     p = sub.add_parser("poke", help="poke a pet: animals get petted, legends do their signature move")
     p.add_argument("target", nargs="?")
     p.set_defaults(fn=cmd_poke)

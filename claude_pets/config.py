@@ -21,6 +21,8 @@ DEFAULTS = {
     "show_prompt": True,      # show the latest prompt snippet in the hover card
     "click": "terminal",      # what a click does: "terminal" (go to the session's terminal) or "pet"
     "cast": "mixed",          # who hatches for a new project: "animals", "legends" or "mixed"
+    "lineup": "",             # characters in the order new sessions get them, "trump,melania,fox" ("" = no order)
+    "disabled": "",           # characters that never turn up, "pablo,ghost"
     "max_pets": 12,
     "exit_when_empty": 180,   # daemon exits after this many seconds without sessions (0 = never)
 }
@@ -72,6 +74,15 @@ def set_value(key, raw, path=None):
         value = int(raw)
     elif isinstance(default, float):
         value = float(raw)
+    elif key in ("lineup", "disabled"):
+        from . import cast
+        names, unknown = cast.parse(raw)
+        if unknown:
+            raise ValueError("nobody is called %s; choose from: %s" % (
+                ", ".join(unknown), ", ".join(cast.ALL_SPECIES)))
+        if key == "disabled" and len(names) == len(cast.ALL_SPECIES):
+            raise ValueError("somebody has to stay")
+        value = ",".join(names)
     else:
         value = str(raw)
     cfg = load(path)

@@ -119,6 +119,7 @@ claude-pets design --random | --show | --options
 claude-pets hide [minutes]  · show · toggle
 claude-pets treat [pet]     · say <text> · focus [pet] · poke [pet]
 claude-pets config [key [value]]
+claude-pets lineup          window: who appears, and in what order
 claude-pets demo [n|legends] [--for SECONDS]   pretend sessions, to watch them work (--stop to end)
 claude-pets gallery [dir]   render every species, face and pose to PNG sheets
 claude-pets start | stop | restart | doctor | install | uninstall
@@ -146,7 +147,27 @@ session id; inside a session the default is always "my pet".
 | `show_prompt` | `true` | latest prompt snippet in the hover card |
 | `click` | `terminal` | what a click does: `terminal` (go to the session's terminal) or `pet` (then double-click goes to the terminal) |
 | `cast` | `mixed` | who hatches for a new project: `animals`, `legends` or `mixed` |
+| `lineup` | empty | characters in the order sessions get them, e.g. `trump,melania,fox`; empty = every project has its own pet |
+| `disabled` | empty | characters that never turn up, e.g. `pablo,ghost` (easiest in the `claude-pets lineup` window) |
 | `exit_when_empty` | `180` | daemon quits this long after the last session closes |
+
+`claude-pets lineup` (or right-click a pet → *Choose who appears…*) opens a window
+with everybody's portrait: click to put them in order, switch off the ones you
+never want to see.
+
+With a `lineup`, each new session gets the first character on the list who is
+not on screen yet; when everybody is out it starts again from the top.
+Characters called this way keep their own name, look and level wherever they
+turn up, and the project's own pet is kept for when you clear the list:
+
+```sh
+claude-pets config lineup donald melania snoop fox   # names work too
+claude-pets config disabled pablo ghost
+claude-pets config lineup ""                         # back to one pet per project
+```
+
+Both apply to sessions opened from then on; `claude-pets restart` recasts the
+ones already open.
 
 Tip: bind `claude-pets toggle` to a keyboard shortcut (GNOME Settings →
 Keyboard → Custom Shortcuts) to hide the pets for a screen share or a film.

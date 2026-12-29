@@ -126,6 +126,10 @@ def gtk_css(scheme="dark"):
     .cp-primary:hover {{ background-color: {accent_hover}; }}
     .cp-ghost {{ background-image: none; background-color: transparent; color: {text}; border-radius: {rm}px; border: 1px solid {border}; padding: 8px 14px; font-weight: 600; box-shadow: none; text-shadow: none; }}
     .cp-ghost:hover {{ border-color: {accent}; }}
+    .cp-card {{ padding: 6px 4px; }}
+    .cp-picked {{ border: 2px solid {accent}; background-color: {raised}; }}
+    .cp-mini {{ padding: 2px 8px; min-height: 0; min-width: 0; }}
+    .cp-mini:disabled {{ opacity: 0.3; }}
     .cp-entry {{ background-image: none; background-color: {surface_sunken}; color: {text}; border-radius: {rm}px; border: 1px solid {border}; padding: 6px 10px; box-shadow: none; caret-color: {accent}; }}
     .cp-entry:focus {{ border-color: {accent}; }}
     .cp-list {{ background-color: transparent; }}

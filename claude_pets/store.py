@@ -14,6 +14,7 @@ import re
 import time
 from dataclasses import asdict, dataclass, field
 
+from . import cast as cast_mod
 from . import paths
 from .render.color import is_hex
 from .render.creature import (ACCENTS, ACCESSORIES, ALL_SPECIES, COATS, LEGEND_NAMES, LEGENDS, PATTERNS,
@@ -61,9 +62,9 @@ def pet_key(cwd, index=1):
     return "%s%s-%s" % (slug[:40], suffix, _digest("%s#%d" % (cwd, index)).hex()[:8])
 
 
-def default_design(seed_text, cast="animals"):
+def default_design(seed_text, cast="animals", disabled=()):
     d = _digest(seed_text)
-    pool = pool_for(cast)
+    pool = cast_mod.allowed(pool_for(cast), disabled)
     species = pool[d[0] % len(pool)]
     fur, belly, extra = COATS[species][d[1] % len(COATS[species])]
     patterns = SPECIES[species]["patterns"]
@@ -235,9 +236,10 @@ class Profile:
 
 
 class Store:
-    def __init__(self, pets_dir=None, cast="animals"):
+    def __init__(self, pets_dir=None, cast="animals", disabled=()):
         self.dir = pets_dir or paths.PETS_DIR
         self.cast = cast if cast in CASTS else "animals"
+        self.disabled = tuple(disabled)
 
     def _path(self, key):
         return os.path.join(self.dir, key + ".json")
@@ -247,7 +249,7 @@ class Store:
         key = pet_key(cwd, index)
         seed = "%s#%d" % (cwd, index)
         d = _digest("name:" + seed)
-        design = default_design(seed, self.cast)
+        design = default_design(seed, self.cast, self.disabled)
         return Profile(
             key=key, cwd=cwd, index=index, name=name_for(design.species, seed),
             personality=SPECIES[design.species].get("personality")
@@ -288,6 +290,23 @@ class Store:
                 self.save(profile)
         return profile
 
+    def get_character(self, species, slot, cwd, persistent=True):
+        """The profile of a character who comes for a session instead of the project's own pet.
+
+        Characters keep their own name, look and level, wherever they turn up;
+        ``slot`` tells two of the same character on screen apart.
+        """
+        key = "cast-%s%s" % (species, "" if slot <= 1 else "-%d" % slot)
+        profile = self.load_key(key)
+        if profile is None or profile.design.species != species:
+            others = [s for s in ALL_SPECIES if s != species]
+            profile = Store(self.dir, "mixed", others).fresh("/cast/" + species, slot)
+            profile.key = key
+        profile.cwd, profile.index = normalize_cwd(cwd), 1
+        profile.persistent = persistent
+        self.save(profile)
+        return profile
+
     def save(self, profile):
         if not profile.persistent:
             return
@@ -320,8 +339,9 @@ class Store:
         for test in (
             lambda p: p.key.lower() == q,
             lambda p: p.name.lower() == q,
-            lambda p: p.project.lower() == q,
-            lambda p: normalize_cwd(p.cwd).lower() == normalize_cwd(query).lower() and p.index == 1,
+            lambda p: p.project.lower() == q and not p.key.startswith("cast-"),
+            lambda p: normalize_cwd(p.cwd).lower() == normalize_cwd(query).lower() and p.index == 1
+            and not p.key.startswith("cast-"),
             lambda p: q in p.key.lower() or q in p.name.lower(),
         ):
             for profile in profiles:

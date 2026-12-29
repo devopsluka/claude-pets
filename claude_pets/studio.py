@@ -12,7 +12,7 @@ import sys
 import time
 
 from . import config as config_mod
-from . import paths
+from . import gtkui
 
 
 def main(target=None):
@@ -21,7 +21,7 @@ def main(target=None):
 
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
-    from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
+    from gi.repository import Gdk, GLib, Gtk
 
     from .brain import Pet, World
     from .cli import request
@@ -32,37 +32,12 @@ def main(target=None):
     from .render import scene
     from .render.color import rgb, src, to_hex
     from .render.creature import ACCENTS, ACCESSORIES, ALL_SPECIES, COATS, SPECIES
-    from .render.tokens import Theme, gtk_css
     from .store import PERSONALITIES, Store, apply_changes
 
-    GLib.set_prgname("claude-pets")
-    GLib.set_application_name("Claude Pets Studio")
-    ready = Gtk.init_check(sys.argv)
-    if isinstance(ready, tuple):
-        ready = ready[0]
-    if not ready:
-        print("No display available.", file=sys.stderr)
-        return 1
-
     cfg = config_mod.load()
-    scheme = cfg.get("theme", "auto")
-    if scheme == "auto":
-        scheme = "dark"
-        try:
-            source = Gio.SettingsSchemaSource.get_default()
-            if source is not None and source.lookup("org.gnome.desktop.interface", True) is not None:
-                if Gio.Settings.new("org.gnome.desktop.interface").get_string("color-scheme") != "prefer-dark":
-                    scheme = "light"
-        except Exception:
-            pass
-    theme = Theme(scheme)
-    settings = Gtk.Settings.get_default()
-    if settings is not None:
-        settings.set_property("gtk-application-prefer-dark-theme", scheme == "dark")
-    provider = Gtk.CssProvider()
-    provider.load_from_data(gtk_css(scheme).encode("utf-8"))
-    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,
-                                             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    theme = gtkui.start(cfg, "Claude Pets Studio")
+    if theme is None:
+        return 1
 
     store = Store()
     status = request("status", timeout=1.0) or {}
@@ -379,16 +354,7 @@ def main(target=None):
             pet.fx.hearts(3)
 
     # ------------------------------------------------------------------ layout
-    window = Gtk.Window(title="Claude Pets Studio")
-    window.set_default_size(980, 640)
-    window.get_style_context().add_class("cp-window")
-    window.set_wmclass("claude-pets", "claude-pets")
-    icon = os.path.join(paths.APP_ROOT, "assets", "icon.svg")
-    if os.path.exists(icon):
-        try:
-            window.set_icon(GdkPixbuf.Pixbuf.new_from_file_at_size(icon, 256, 256))
-        except GLib.Error:
-            pass
+    window = gtkui.make_window("Claude Pets Studio", 980, 640)
 
     root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
     root.set_border_width(18)
@@ -512,16 +478,7 @@ def main(target=None):
     window.connect("destroy", lambda *_a: Gtk.main_quit())
     window.show_all()
     GLib.timeout_add(33, on_tick)
-    auto_close = os.environ.get("CLAUDE_PETS_STUDIO_SNAPSHOT")
-    if auto_close:                                   # test hook: render one frame to PNG and quit
-        def snap():
-            w, h = window.get_allocated_width(), window.get_allocated_height()
-            surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
-            window.draw(cairo.Context(surface))
-            surface.write_to_png(auto_close)
-            Gtk.main_quit()
-            return False
-        GLib.timeout_add(1800, snap)
+    gtkui.snapshot_when_asked(window)
     Gtk.main()
     return 0
 
