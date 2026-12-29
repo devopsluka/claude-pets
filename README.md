@@ -39,7 +39,8 @@ Inspired by the OpenAI Codex pet, with a few things it does not do:
 
 That adds silent hooks to `~/.claude/settings.json` (a timestamped backup is
 written next to it), installs the `/pet` and `/pet-design` skills, links the
-`claude-pets` command into `~/.local/bin`, and brings the pets out. Sessions
+`claude-pets` command into `~/.local/bin` and its manual page into
+`~/.local/share/man`, and brings the pets out. Sessions
 that are already open get pets too.
 
 Requirements: Linux with X11 or XWayland (GNOME, KDE, …), Python 3 with
@@ -131,6 +132,7 @@ claude-pets scene [hand|kiss|rose|stop]   Donald courts Melania, right now
 claude-pets demo [n|legends] [--for SECONDS]   pretend sessions, to watch them work (--stop to end)
 claude-pets gallery [dir]   render every species, face and pose to PNG sheets
 claude-pets start | stop | restart | doctor | install | uninstall
+claude-pets help [command]  the full manual (also `man claude-pets`), or one command's usage
 ```
 
 Inside Claude Code: `/pet` (status, hide, treat, settings…) and
@@ -160,6 +162,7 @@ session id; inside a session the default is always "my pet".
 | `fade_typing` | `true` | pets fade out, and let clicks through, while you type in a session's terminal |
 | `lineup` | empty | characters in the order sessions get them, e.g. `trump,melania,fox`; empty = every project has its own pet |
 | `disabled` | empty | characters that never turn up, e.g. `pablo,ghost` (easiest in the `claude-pets lineup` window) |
+| `enabled` | `true` | `false`: sessions no longer start the daemon by themselves |
 | `exit_when_empty` | `180` | daemon quits this long after the last session closes |
 
 `claude-pets lineup` (or right-click a pet → *Choose who appears…*) opens a window
