@@ -717,9 +717,10 @@ class App:
 
     def _open_window(self, command):
         """Run one of the CLI's windows as its own process."""
+        from . import gtkui
         env = dict(os.environ)
         env.pop("GDK_BACKEND", None)
-        argv = [sys.executable, "-I", os.path.join(paths.APP_ROOT, "bin", "claude-pets")] + command
+        argv = gtkui.command(*command)
         try:
             subprocess.Popen(argv, env=env, cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True)
@@ -777,6 +778,7 @@ class App:
         bubbles.set_submenu(sub)
         menu.append(bubbles)
         add("Choose who appears…", lambda: self._open_window(["lineup"]))
+        add("Settings…", lambda: self._open_window(["settings"]))
         menu.append(Gtk.SeparatorMenuItem())
         add("Quit Claude Pets", lambda: self.quit(stopped=True))
         menu.show_all()

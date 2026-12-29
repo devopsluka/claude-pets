@@ -37,6 +37,7 @@ User's request: $ARGUMENTS
 | pick who appears in a window (GUI) | `claude-pets lineup` (run it in the background) |
 | choose who appears, in what order | `claude-pets config lineup trump melania fox` (`""` = one pet per project again) |
 | never see a character | `claude-pets config disabled pablo ghost` (replaces the whole list; `""` = everyone allowed) |
+| change settings in a window (GUI) | `claude-pets settings` (run it in the background) |
 | list the screens · send a pet to another one | `claude-pets move` · `claude-pets move <screen> [pet]` |
 | make it say something | `claude-pets say <text>` |
 | jump to a pet's terminal | `claude-pets focus [pet]` |

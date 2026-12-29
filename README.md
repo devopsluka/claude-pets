@@ -129,6 +129,7 @@ claude-pets treat [pet]     · say <text> · focus [pet] · poke [pet]
 claude-pets config [key [value]]
 claude-pets lineup          window: who appears, and in what order
 claude-pets move [screen [pet]]   send a pet to another screen (no arguments: list them)
+claude-pets settings        window with all settings
 claude-pets scene [hand|kiss|rose|stop]   Donald courts Melania, right now
 claude-pets demo [n|legends] [--for SECONDS]   pretend sessions, to watch them work (--stop to end)
 claude-pets gallery [dir]   render every species, face and pose to PNG sheets
@@ -141,7 +142,10 @@ Inside Claude Code: `/pet` (status, hide, treat, settings…) and
 pet in words. A pet is addressed by its name, its project, a directory or a
 session id; inside a session the default is always "my pet".
 
-### Settings (`claude-pets config`)
+### Settings
+
+`claude-pets settings` (or right-click a pet → *Settings…*) opens a window with
+all of these; `claude-pets config <key> <value>` does the same from the terminal.
 
 | Key | Default | Meaning |
 |---|---|---|

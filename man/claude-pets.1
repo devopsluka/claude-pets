@@ -84,6 +84,9 @@ The pet stays there, also in later sessions, until you move it back.
 You can also drag or throw it there.
 Without arguments, list the screens.
 .TP
+.B settings
+Open a window with all settings.
+.TP
 \fBconfig\fP [\fIkey\fP [\fIvalue\fP ...]]
 Print all settings, print one, or change one.
 See
@@ -215,7 +218,9 @@ as far as the species has it.
 .B personality
 .BR playful ", " calm ", " curious ", " sleepy ", " brave ", " shy " or " snarky .
 .SH SETTINGS
-Change these with
+Change these in the window that
+.B claude\-pets settings
+opens, or with
 .B claude\-pets config
 .IR "key value" .
 A running daemon picks them up at once.

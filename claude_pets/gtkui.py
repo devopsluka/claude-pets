@@ -1,4 +1,4 @@
-"""What the settings windows (the studio, the lineup) share: theme and window setup."""
+"""What the settings windows (the studio, the lineup, the settings) share: theme and window setup."""
 
 import os
 import sys
@@ -43,6 +43,11 @@ def start(cfg, app_name):
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,
                                              Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     return Theme(scheme)
+
+
+def command(*args):
+    """The command line that runs one of our windows as its own process."""
+    return [sys.executable, "-I", os.path.join(paths.APP_ROOT, "bin", "claude-pets")] + list(args)
 
 
 def make_window(title, width, height):

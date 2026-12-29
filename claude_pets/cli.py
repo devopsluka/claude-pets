@@ -330,6 +330,11 @@ def cmd_lineup(_args):
     return lineup_main()
 
 
+def cmd_settings(_args):
+    from .settings import main as settings_main
+    return settings_main()
+
+
 def cmd_scene(args):
     if args.move == "stop":
         return _simple("scene", {"stop": True}, "Scene over.")
@@ -529,7 +534,7 @@ PET_HELP = "pet name, project, directory or session id (default: this session's 
 #: The overview printed by ``claude-pets --help``.
 COMMAND_GROUPS = (
     ("Looking after your pets", ("status", "list", "treat", "poke", "focus", "say")),
-    ("Who appears, and how they look", ("lineup", "design", "move", "config")),
+    ("Who appears, and how they look", ("lineup", "design", "move", "settings", "config")),
     ("Hiding them", ("hide", "show", "toggle")),
     ("Watching them play", ("scene", "demo", "gallery")),
     ("Running and installing", ("start", "stop", "restart", "install", "uninstall", "doctor", "help")),
@@ -580,7 +585,8 @@ def build_parser():
     p = sub.add_parser("list", help="every pet you have met")
     p.add_argument("--json", action="store_true", help="print JSON, for scripts")
     p.set_defaults(fn=cmd_list)
-    p = sub.add_parser("config", help="show or change settings")
+    sub.add_parser("settings", help="window with all settings").set_defaults(fn=cmd_settings)
+    p = sub.add_parser("config", help="show or change settings here in the terminal")
     p.add_argument("key", nargs="?", help="setting to print or change (default: print them all)")
     p.add_argument("value", nargs="*", help="its new value; 'claude-pets help' explains every setting")
     p.set_defaults(fn=cmd_config)
