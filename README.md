@@ -107,7 +107,7 @@ Turn any pet into one with `claude-pets design --set species=tyson` (also
 `/pet design make him Snoop`. `claude-pets config cast legends` makes every
 *new* project hatch a legend (`animals` = never, `mixed` = either, the
 default); pets you already have keep their identity. `claude-pets demo legends`
-puts all five on screen with pretend sessions.
+puts all eleven on screen with pretend sessions.
 
 ## Commands
 

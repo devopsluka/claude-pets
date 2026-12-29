@@ -49,10 +49,13 @@ click raises the session's terminal, `pet` = a click pets it), `cast` (who
 hatches for new projects: `animals`, `legends` or `mixed`).
 
 **Legends** (Mike Tyson, Snoop Dogg, Pablo Escobar, Albert Einstein, Nikola
-Tesla) are identities that are not pets: poking one (scroll / middle-click /
-`claude-pets poke`) triggers its signature move instead of petting — Mike
-punches, Snoop smokes, Pablo does a line, Einstein gets an idea, Tesla throws
-lightning. For a legend the colour fields mean outfit (`fur`), skin (`belly`),
+Tesla, Arnold Schwarzenegger, Donald and Melania Trump, Hatsune Miku, Freddie
+Mercury, Dolly Parton) are identities that are not pets: poking one (scroll /
+middle-click / `claude-pets poke`) triggers its signature move instead of
+petting — Mike punches, Snoop smokes, Pablo does a line, Einstein gets an idea,
+Tesla throws lightning, Arnold flexes, Donald gives a double thumbs-up, Melania
+turns away and touches up her hat, Miku spins her leek, Freddie does his
+"Ay-oh!", Dolly winks. For a legend the colour fields mean outfit (`fur`), skin (`belly`),
 hair (`extra`) and signature colour (`accent`).
 
 ## Designing from a description
