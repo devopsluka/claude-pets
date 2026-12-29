@@ -23,6 +23,9 @@ DEFAULTS = {
     "cast": "mixed",          # who hatches for a new project: "animals", "legends" or "mixed"
     "lineup": "",             # characters in the order new sessions get them, "trump,melania,fox" ("" = no order)
     "disabled": "",           # characters that never turn up, "pablo,ghost"
+    "avoid_cursor": True,     # a pet steps aside when the pointer rests on it
+    "avoid_delay": 1.5,       # ... after this many seconds, so there is time to click it
+    "fade_typing": True,      # pets fade out while you type in a session's terminal
     "max_pets": 12,
     "exit_when_empty": 180,   # daemon exits after this many seconds without sessions (0 = never)
 }
@@ -36,11 +39,12 @@ def load(path=None):
         if isinstance(data, dict):
             for key, value in data.items():
                 if key in DEFAULTS and isinstance(value, type(DEFAULTS[key])) or (
-                        key in ("scale",) and isinstance(value, (int, float))):
+                        key in ("scale", "avoid_delay") and isinstance(value, (int, float))):
                     cfg[key] = value
     except (OSError, ValueError):
         pass
     cfg["scale"] = max(0.6, min(2.0, float(cfg["scale"])))
+    cfg["avoid_delay"] = max(0.3, min(10.0, float(cfg["avoid_delay"])))
     if cfg["bubbles"] not in ("all", "important", "off"):
         cfg["bubbles"] = "all"
     if cfg["theme"] not in ("auto", "dark", "light"):

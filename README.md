@@ -155,6 +155,9 @@ session id; inside a session the default is always "my pet".
 | `show_prompt` | `true` | latest prompt snippet in the hover card |
 | `click` | `terminal` | what a click does: `terminal` (go to the session's terminal) or `pet` (then double-click goes to the terminal) |
 | `cast` | `mixed` | who hatches for a new project: `animals`, `legends` or `mixed` |
+| `avoid_cursor` | `true` | a pet steps aside when the pointer rests on it (one that needs you stays put) |
+| `avoid_delay` | `1.5` | seconds before it does, so you can still click it (0.3 – 10) |
+| `fade_typing` | `true` | pets fade out, and let clicks through, while you type in a session's terminal |
 | `lineup` | empty | characters in the order sessions get them, e.g. `trump,melania,fox`; empty = every project has its own pet |
 | `disabled` | empty | characters that never turn up, e.g. `pablo,ghost` (easiest in the `claude-pets lineup` window) |
 | `exit_when_empty` | `180` | daemon quits this long after the last session closes |
@@ -239,7 +242,8 @@ brief for a pet/mascot product.
 
 ### Privacy
 
-Everything stays on this machine. The hook trims payloads before they leave
+Everything stays on this machine. To know when you are typing, the daemon looks
+at *when* a session's terminal last received input, never at what. The hook trims payloads before they leave
 the Claude process (file *names*, the first line of a command, a short prompt
 snippet used for tone and the hover card); nothing is written to disk except
 pet profiles (`~/.local/share/claude-pets/pets/`) and a small log

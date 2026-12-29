@@ -50,7 +50,9 @@ Settings worth knowing: `scale` (0.6–2.0), `bubbles` (all / important / off),
 `sticker_rim`, `headless` (pets for `claude -p` runs), `sleep_after` (seconds),
 `floor_offset` (px), `theme` (auto / dark / light), `click` (`terminal` = a
 click raises the session's terminal, `pet` = a click pets it), `cast` (who
-hatches for new projects: `animals`, `legends` or `mixed`).
+hatches for new projects: `animals`, `legends` or `mixed`), `avoid_cursor` /
+`avoid_delay` (pets step out from under a resting pointer after that many
+seconds), `fade_typing` (pets fade while the user types in a session's terminal).
 
 **Legends** (Mike Tyson, Snoop Dogg, Pablo Escobar, Albert Einstein, Nikola
 Tesla, Arnold Schwarzenegger, Donald and Melania Trump, Hatsune Miku, Freddie

@@ -74,6 +74,27 @@ class AppTests(unittest.TestCase):
         self.assertFalse(held.held)
         self.assertEqual(self.app._rebuild_timer, 0)
 
+    def test_typing_fades_the_pets_even_before_the_first_hook(self):
+        from claude_pets import focus
+        self.hook("SessionStart", source="startup")
+        actor = self.app.actors["s1"]
+        actor.pet.session.term, actor.pet.session.pid = {}, 4242
+        stamps = {"/dev/pts/77": 100}
+        self.app.typing._stamp = stamps.get
+        with mock.patch.object(focus, "term_from_pid", lambda pid: {"tty": "/dev/pts/77"}):
+            self.app.on_typing()
+            self.assertEqual(actor.window.alpha_goal, 1.0)
+            stamps["/dev/pts/77"] = 108
+            self.app.on_typing()
+            self.assertEqual(actor.window.alpha_goal, self.app.FADED)
+            self.hook("UserPromptSubmit", prompt="go")
+            self.app.on_typing()
+            self.assertEqual(actor.window.alpha_goal, 1.0)
+            self.app.cfg["fade_typing"] = False
+            stamps["/dev/pts/77"] = 116
+            self.app.on_typing()
+            self.assertEqual(actor.window.alpha_goal, 1.0)
+
     def species(self):
         return [a.pet.design.species for a in self.app.actors.values()]
 

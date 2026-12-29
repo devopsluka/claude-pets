@@ -92,6 +92,7 @@ class App:
         from .store import Store
         from .tracker import SessionTracker
         from .transcript import TranscriptTailer
+        from .typing_watch import TypingWatch
 
         self.Gdk, self.Gio, self.GLib, self.Gtk = Gdk, Gio, GLib, Gtk
         self.Theme = Theme
@@ -114,6 +115,9 @@ class App:
         self.seconds = 0
         self.menu = None
         self.demo = None
+        self.typing = TypingWatch()
+        self.typing_now = False
+        self.pid_ttys = {}
         self.scene = None        # a scene waiting for its cast to arrive
         self.clock_helper = self.clock_window = None
         self.last_focus = {}
@@ -365,6 +369,8 @@ class App:
             actor.pet.on_session(state, signals)
             actor.acc = 1.0
             for name, _data in signals:
+                if name == Signal.PROMPT:
+                    self.typing.sent(self._tty_of(state))
                 if name == Signal.TURN_DONE and actor.pet.done_big:
                     self._friends_cheer(actor.pet)
             if not state.ended:
@@ -460,6 +466,41 @@ class App:
         except Exception:
             log.exception("frame failed")
         return True
+
+    FADED, FADED_ALERT = 0.12, 0.45        # a pet that needs you stays noticeable
+
+    def _tty_of(self, state):
+        """The session's terminal; before its first hook event only its process knows."""
+        if state is None:
+            return ""
+        tty = (state.term or {}).get("tty")
+        if tty or not state.pid:
+            return tty or ""
+        if state.pid not in self.pid_ttys:
+            from .focus import term_from_pid
+            self.pid_ttys[state.pid] = term_from_pid(state.pid).get("tty") or ""
+        return self.pid_ttys[state.pid]
+
+    def on_typing(self):
+        """Give the screen back while the user types in a session's terminal."""
+        try:
+            ttys = [self._tty_of(a.pet.session) for a in self.actors.values()]
+            typing = self.typing.poll(ttys, time.time()) and bool(self.cfg.get("fade_typing", True))
+            if typing and not self.typing_now:
+                self.card.hide()
+            self.typing_now = typing
+            for actor in self.actors.values():
+                needy = actor.pet.mode == "alert"
+                actor.window.fade(1.0 if not typing else self.FADED_ALERT if needy else self.FADED)
+        except Exception:
+            log.exception("typing check failed")
+        return True
+
+    def pet_moved(self, pet):
+        for actor in self.actors.values():
+            if actor.pet is pet:
+                actor.acc = 1.0
+        self._schedule_frames()
 
     def on_second(self):
         try:
@@ -885,7 +926,7 @@ class App:
         if cmd in ("status", "list"):
             return {
                 "ok": True, "pid": os.getpid(), "uptime": round(time.time() - self.started),
-                "visible": self.visible(), "hidden_for": max(0, round(self.hidden_until - time.time())),
+                "visible": self.visible(), "typing": self.typing_now, "hidden_for": max(0, round(self.hidden_until - time.time())),
                 "scale": self.world.scale, "frame_ms": self.frame_ms,
                 "pets": [self.describe(sid, a) for sid, a in self.actors.items()],
             }
@@ -982,6 +1023,7 @@ class App:
         GLib = self.GLib
         self.listen()
         GLib.timeout_add(1000, self.on_second)
+        GLib.timeout_add(300, self.on_typing)
         try:
             import gi
             gi.require_version("GLibUnix", "2.0")

@@ -52,6 +52,9 @@ class PetWindow:
         self.dragging = False
         self.trail = []                    # recent (time, x, y) while dragging
         self.hover_timer = 0
+        self.avoid_timer = 0
+        self.alpha = self.alpha_goal = 1.0
+        self.fade_timer = 0
         win = self.win = _popup(self.width, self.height)
         win.set_title("Claude Pet")
         # Frames are rasterised here, into a client-side buffer, and only the
@@ -96,8 +99,35 @@ class PetWindow:
         self.render()
         self.win.show()
         self.win.move(*self.pos)
-        x, y, w, h = scene.body_rect(self.scale)
-        self.win.input_shape_combine_region(cairo.Region(cairo.RectangleInt(x, y, w, h)))
+        self._shape_input()
+
+    def _shape_input(self):
+        """Only the pet itself takes the pointer, and nothing does while it is faded."""
+        region = cairo.Region()
+        if self.alpha_goal >= 1.0:
+            region = cairo.Region(cairo.RectangleInt(*scene.body_rect(self.scale)))
+        self.win.input_shape_combine_region(region)
+
+    def fade(self, goal):
+        """Fade towards ``goal`` (1 = solid). A faded pet lets clicks through."""
+        if goal == self.alpha_goal:
+            return
+        self.alpha_goal = goal
+        if goal < 1.0:
+            self._pointer_gone()
+        if self.visible:
+            self._shape_input()
+        if not self.fade_timer:
+            self.fade_timer = GLib.timeout_add(33, self._fade_step)
+
+    def _fade_step(self):
+        gap = self.alpha_goal - self.alpha
+        self.alpha = self.alpha_goal if abs(gap) <= 0.12 else self.alpha + (0.12 if gap > 0 else -0.12)
+        self.win.queue_draw()
+        if self.alpha == self.alpha_goal:
+            self.fade_timer = 0
+            return False
+        return True
 
     def hide(self):
         if self.visible:
@@ -136,9 +166,10 @@ class PetWindow:
             self.win.queue_draw_area(x0, y0, x1 - x0, y1 - y0)
 
     def destroy(self):
-        if self.hover_timer:
-            GLib.source_remove(self.hover_timer)
-            self.hover_timer = 0
+        for name in ("hover_timer", "avoid_timer", "fade_timer"):
+            if getattr(self, name):
+                GLib.source_remove(getattr(self, name))
+                setattr(self, name, 0)
         self.win.destroy()
 
     # -- drawing --------------------------------------------------------
@@ -146,12 +177,44 @@ class PetWindow:
     def on_draw(self, _widget, cr):
         cr.set_operator(cairo.OPERATOR_SOURCE)
         cr.set_source_surface(self.buffer, 0, 0)
-        cr.paint()
+        cr.paint_with_alpha(self.alpha)
         return True
 
     # -- pointer --------------------------------------------------------
 
+    def _arm_avoid(self):
+        """(Re)start the countdown to stepping out from under the pointer."""
+        self._disarm_avoid()
+        if self.app.cfg.get("avoid_cursor", True) and self.pet.hover:
+            self.avoid_timer = GLib.timeout_add(int(1000 * self.app.cfg.get("avoid_delay", 1.5)), self._avoid_due)
+
+    def _disarm_avoid(self):
+        if self.avoid_timer:
+            GLib.source_remove(self.avoid_timer)
+            self.avoid_timer = 0
+
+    def _avoid_due(self):
+        self.avoid_timer = 0
+        pet = self.pet
+        if pet.hover and self.press is None and not self.dragging and self.visible:
+            if pet.avoid(pet.x + (pet.pointer[0] if pet.pointer else 0.0) * self.scale):
+                self._pointer_gone()
+                self.app.pet_moved(pet)
+            else:
+                self._arm_avoid()           # not now; the pointer may still be here later
+        return False
+
+    def _pointer_gone(self):
+        self.pet.hover = False
+        self.pet.pointer = None
+        self._disarm_avoid()
+        if self.hover_timer:
+            GLib.source_remove(self.hover_timer)
+            self.hover_timer = 0
+        self.app.card.hide(self)
+
     def on_press(self, _widget, event):
+        self._disarm_avoid()
         if event.button == 1:
             if event.type == Gdk.EventType._2BUTTON_PRESS:
                 self.app.pet_double_clicked(self.pet, event.time)
@@ -169,6 +232,7 @@ class PetWindow:
 
     def on_scroll(self, _widget, _event):
         """Stroking the pet with the wheel pets it."""
+        self._arm_avoid()
         self.app.pet_petted(self.pet)
         return True
 
@@ -188,6 +252,8 @@ class PetWindow:
         else:
             ax, ay = scene.anchor(self.scale)
             pet.pointer = ((event.x - ax) / self.scale, (event.y - ay) / self.scale)
+            if not pet.hover and pet.dodge is None:     # it stopped with the pointer still on it
+                self.on_enter(None, event)
         return True
 
     def on_release(self, _widget, event):
@@ -207,10 +273,14 @@ class PetWindow:
         elif self.press is not None:
             self.app.pet_clicked(pet, event.time)
         self.press = None
+        self._arm_avoid()
         return True
 
     def on_enter(self, _widget, _event):
+        if self.pet.dodge is not None:              # just brushing past on its way
+            return False
         self.pet.hover = True
+        self._arm_avoid()
         if not self.hover_timer and not self.dragging:
             self.hover_timer = GLib.timeout_add(480, self._hover_due)
         return False
@@ -218,12 +288,7 @@ class PetWindow:
     def on_leave(self, _widget, event):
         if self.dragging or event.mode != Gdk.CrossingMode.NORMAL:
             return False
-        self.pet.hover = False
-        self.pet.pointer = None
-        if self.hover_timer:
-            GLib.source_remove(self.hover_timer)
-            self.hover_timer = 0
-        self.app.card.hide(self)
+        self._pointer_gone()
         return False
 
     def _hover_due(self):
