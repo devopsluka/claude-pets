@@ -74,6 +74,76 @@ class AppTests(unittest.TestCase):
         self.assertFalse(held.held)
         self.assertEqual(self.app._rebuild_timer, 0)
 
+    def test_typing_fades_the_pets_even_before_the_first_hook(self):
+        from claude_pets import focus
+        self.hook("SessionStart", source="startup")
+        actor = self.app.actors["s1"]
+        actor.pet.session.term, actor.pet.session.pid = {}, 4242
+        stamps = {"/dev/pts/77": 100}
+        self.app.typing._stamp = stamps.get
+        with mock.patch.object(focus, "term_from_pid", lambda pid: {"tty": "/dev/pts/77"}):
+            self.app.on_typing()
+            self.assertEqual(actor.window.alpha_goal, 1.0)
+            stamps["/dev/pts/77"] = 108
+            self.app.on_typing()
+            self.assertEqual(actor.window.alpha_goal, self.app.FADED)
+            self.hook("UserPromptSubmit", prompt="go")
+            self.app.on_typing()
+            self.assertEqual(actor.window.alpha_goal, 1.0)
+            self.app.cfg["fade_typing"] = False
+            stamps["/dev/pts/77"] = 116
+            self.app.on_typing()
+            self.assertEqual(actor.window.alpha_goal, 1.0)
+
+    def species(self):
+        return [a.pet.design.species for a in self.app.actors.values()]
+
+    def test_lineup_decides_who_comes_for_each_session(self):
+        own = self.app.store.get("/work/shop")                  # the project already has a pet
+        before = own.to_json()
+        self.app.cfg.update(lineup="trump,melania,pablo,fox", disabled="pablo")
+        for i in range(4):
+            self.hook("SessionStart", sid="s%d" % i, source="startup")
+        self.assertEqual(self.species(), ["trump", "melania", "fox", "trump"])      # then from the top
+        self.assertEqual(len({a.pet.profile.key for a in self.app.actors.values()}), 4)
+        self.app.actors["s0"].pet.profile.name = "Don"
+        self.app._remove("s0")
+        self.hook("SessionStart", sid="s9", cwd="/work/other", source="startup")
+        back = self.app.actors["s9"].pet.profile
+        self.assertEqual((back.name, back.project), ("Don", "other"))               # same character, new job
+        self.assertEqual(self.app.store.get("/work/shop").to_json(), before)
+
+    def test_disabled_characters_never_turn_up(self):
+        from claude_pets.render.creature import ALL_SPECIES
+        from claude_pets.store import apply_changes
+        own = self.app.store.get("/work/shop")
+        apply_changes(own, {"species": "pablo"})
+        self.app.store.save(own)
+        off = [s for s in ALL_SPECIES if s not in ("fox", "miku")]
+        self.app.cfg["disabled"] = ",".join(off)
+        self.app.store.disabled = tuple(off)
+        self.hook("SessionStart", sid="a", source="startup")
+        for i in range(6):
+            self.hook("SessionStart", sid="n%d" % i, cwd="/work/new-%d" % i, source="startup")
+        self.assertLessEqual(set(self.species()), {"fox", "miku"})
+        self.assertEqual(self.app.store.get("/work/shop").design.species, "pablo")  # kept for later
+
+    def test_scene_brings_guests_and_starts(self):
+        reply = self.app.command("scene", {"move": "kiss"})
+        self.assertEqual(reply, {"ok": True, "guests": ["trump", "melania"]})
+        self.assertEqual(self.app.command("scene", {})["guests"], [])
+        now = time.time()
+        self.app.demo.step(now + 1)
+        for actor in self.app.actors.values():
+            actor.pet.phase = "live"
+        self.app._scene_tick(now + 1)
+        self.assertIsNone(self.app.scene)
+        donald = next(a.pet for a in self.app.actors.values() if a.pet.design.species == "trump")
+        self.assertEqual((donald.idle, donald.idle_data["move"]), ("court", "kiss"))
+        self.app.command("scene", {"stop": True})
+        self.assertNotEqual(donald.idle, "court")
+        self.assertIsNone(self.app.demo)
+
     def test_sessions_become_pets_and_leave_again(self):
         self.hook("SessionStart", source="startup")
         self.hook("SessionStart", sid="s2", source="startup")          # same project: a sibling

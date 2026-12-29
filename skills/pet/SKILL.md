@@ -33,6 +33,10 @@ User's request: $ARGUMENTS
 | poke it (pets an animal; a legend does its signature move) | `claude-pets poke [pet]` |
 | turn it into a legend — "make him Mike Tyson" | `claude-pets design --set species=tyson` (also `snoop`, `pablo`, `einstein`, `tesla`, `arnold`, `trump`, `melania`, `miku`, `freddie`, `dolly`) |
 | see all the legends in action | `claude-pets demo legends --for 120` |
+| Donald courting Melania, right now | `claude-pets scene` (`scene kiss` / `hand` / `rose` picks his first try, `scene stop` ends it) |
+| pick who appears in a window (GUI) | `claude-pets lineup` (run it in the background) |
+| choose who appears, in what order | `claude-pets config lineup trump melania fox` (`""` = one pet per project again) |
+| never see a character | `claude-pets config disabled pablo ghost` (replaces the whole list; `""` = everyone allowed) |
 | make it say something | `claude-pets say <text>` |
 | jump to a pet's terminal | `claude-pets focus [pet]` |
 | settings | `claude-pets config` (list) · `claude-pets config <key> <value>` |
@@ -46,13 +50,18 @@ Settings worth knowing: `scale` (0.6–2.0), `bubbles` (all / important / off),
 `sticker_rim`, `headless` (pets for `claude -p` runs), `sleep_after` (seconds),
 `floor_offset` (px), `theme` (auto / dark / light), `click` (`terminal` = a
 click raises the session's terminal, `pet` = a click pets it), `cast` (who
-hatches for new projects: `animals`, `legends` or `mixed`).
+hatches for new projects: `animals`, `legends` or `mixed`), `avoid_cursor` /
+`avoid_delay` (pets step out from under a resting pointer after that many
+seconds), `fade_typing` (pets fade while the user types in a session's terminal).
 
 **Legends** (Mike Tyson, Snoop Dogg, Pablo Escobar, Albert Einstein, Nikola
-Tesla) are identities that are not pets: poking one (scroll / middle-click /
-`claude-pets poke`) triggers its signature move instead of petting — Mike
-punches, Snoop smokes, Pablo does a line, Einstein gets an idea, Tesla throws
-lightning. For a legend the colour fields mean outfit (`fur`), skin (`belly`),
+Tesla, Arnold Schwarzenegger, Donald and Melania Trump, Hatsune Miku, Freddie
+Mercury, Dolly Parton) are identities that are not pets: poking one (scroll /
+middle-click / `claude-pets poke`) triggers its signature move instead of
+petting — Mike punches, Snoop smokes, Pablo does a line, Einstein gets an idea,
+Tesla throws lightning, Arnold flexes, Donald gives a double thumbs-up, Melania
+turns away and touches up her hat, Miku spins her leek, Freddie does his
+"Ay-oh!", Dolly winks. For a legend the colour fields mean outfit (`fur`), skin (`belly`),
 hair (`extra`) and signature colour (`accent`).
 
 ## Designing from a description

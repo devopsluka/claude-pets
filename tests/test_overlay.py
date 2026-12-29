@@ -37,6 +37,9 @@ class FakeApp:
     def pet_petted(self, pet):
         self.petted.append(pet)
 
+    def pet_moved(self, pet):
+        self.moved = pet
+
     def show_menu(self, window, event):
         self.menus.append(window)
 
@@ -111,6 +114,37 @@ class PetWindowTests(unittest.TestCase):
         x0, y0, x1, y1 = self.window.render()
         self.assertTrue(0 <= x0 < x1 <= self.window.width and 0 <= y0 < y1 <= self.window.height)
         self.assertLess((x1 - x0) * (y1 - y0), self.window.width * self.window.height / 2)
+
+    def test_a_resting_pointer_makes_it_step_aside_but_not_at_once(self):
+        self.window.visible = True
+        self.addCleanup(setattr, self.window, "visible", False)
+        start = self.pet.x
+        self.window.on_enter(None, self.event())
+        self.assertTrue(self.window.avoid_timer)             # there is time to click ...
+        self.assertIsNone(self.pet.dodge)
+        self.window.on_press(None, self.event())
+        self.assertFalse(self.window.avoid_timer)            # ... and a click is never pulled away
+        self.window.on_release(None, self.event(Gdk.EventType.BUTTON_RELEASE))
+        self.assertEqual(len(self.app.clicked), 1)
+        self.assertTrue(self.window.avoid_timer)
+        self.window._disarm_avoid()
+        self.window._avoid_due()
+        self.assertFalse(self.pet.hover)
+        for _ in range(60):
+            self.pet.update(1 / 30, 1000.0)
+        self.assertIsNone(self.pet.dodge)
+        self.assertGreater(abs(self.pet.x - start), 70)
+        self.app.cfg["avoid_cursor"] = False
+        self.window.on_enter(None, self.event())
+        self.assertFalse(self.window.avoid_timer)
+
+    def test_fading_lets_the_pointer_through(self):
+        self.window.on_enter(None, self.event())
+        self.window.fade(0.12)
+        self.assertFalse(self.pet.hover)
+        while self.window._fade_step():
+            pass
+        self.assertEqual(self.window.alpha, 0.12)
 
     def test_hover_points_the_eyes(self):
         self.window.on_enter(None, self.event())

@@ -77,6 +77,10 @@ class Trait:
     def visit(self, pet, friend):
         return False
 
+    def next_idle(self, pet, now):
+        """Something this character wants to do next: ``(name, seconds, data)`` or None."""
+        return None
+
     def line(self, key, default=""):
         return self.lines.get(key, default)
 
@@ -645,7 +649,14 @@ class Arnold(Trait):
         return False
 
 
+COURT_MOVES = ("hand", "kiss", "rose")
+CONTACT = 0.45                  # when in the move her hand meets his
+
+
 class Trump(Trait):
+    """Besides the thumbs-ups he courts Melania: walks up, tries something, gets slapped,
+    is embarrassed for a moment and slowly follows her to try again (``court``)."""
+
     legend = True
     poke_label = "Ask {name} how it's going"
     idle = {"rally": 4, "stance": 3}
@@ -655,9 +666,131 @@ class Trump(Trait):
              "alert": "Many people are asking…", "streak": "Fake errors! Very unfair.",
              "done": "Nobody's ever seen code like it."}
 
+    court_tries = 3
+    excuses = ("She's shy. Very shy.", "That was a high five.", "Nobody saw that. Nobody.",
+               "She loves me. Everybody says so.")
+
     def signature(self, pet, now):
         pet.start_sig("thumbs", 1.8)
         return True
+
+    # -- courting -----------------------------------------------------------
+
+    def next_idle(self, pet, now):
+        if now < getattr(pet, "next_court", pet.first_seen + 25.0):
+            return None
+        for friend in pet.world.others(pet):
+            if _species(friend) == "melania" and friend.mode == "idle" and not (
+                    friend.asleep or friend.held or friend.airborne):
+                return "court", math.inf, self._plan(pet, friend)
+        return None
+
+    def _plan(self, pet, friend, move=""):
+        return {"friend": friend, "tries": 0, "stage": "approach", "move": move,
+                "speed": self._pace(pet, friend)}
+
+    @staticmethod
+    def _pace(pet, friend):
+        """Slowly but surely: a stroll, though never more than ~25 s across a wide screen."""
+        return max(38.0, abs(friend.x - pet.x) / pet.world.scale / 25.0)
+
+    def start_court(self, pet, friend, move=""):
+        """Begin right now (``claude-pets scene`` and the menu)."""
+        for one in (pet, friend):
+            one.react, one.asleep = None, False
+            one.idle, one.idle_t, one.idle_dur, one.idle_data = "stand", 0.0, 8.0, {}
+        pet.idle, pet.idle_dur, pet.idle_data = "court", math.inf, self._plan(pet, friend, move)
+
+    def _attempt(self, pet, friend, data):
+        d = 1.0 if friend.x > pet.x else -1.0
+        move = data["move"] or COURT_MOVES[data["tries"] % len(COURT_MOVES)]
+        data["move"] = ""
+        data["tries"] += 1
+        data["stage"] = "rejected"
+        pet.start_sig("woo", 2.4, dir=d, how=move)
+        friend.start_sig("slap", 2.4, dir=-d, how=move)
+        w = pet.world
+        left = friend.x > (w.left + w.right) / 2.0
+        x = w.clamp_x(w.left + w.width * (0.1 if left else 0.9))
+        friend.idle, friend.idle_t, friend.idle_dur = "storm", 0.0, math.inf
+        friend.idle_data = {"x": x, "by": pet, "rest": 0.0,
+                            "speed": max(120.0, abs(x - friend.x) / w.scale / 10.0)}
+
+    def _court(self, pet, p, dt):
+        data = pet.idle_data
+        friend = data["friend"]
+        now = pet.world.now
+        if friend.gone or friend.leaving or friend.mode != "idle" or friend.asleep:
+            pet.next_court = now + 60.0             # she has work to do: another time
+            pet.idle_dur = 0.0
+            return
+        d = 1.0 if friend.x > pet.x else -1.0
+        if data["stage"] == "approach":
+            target = pet.world.clamp_x(friend.x - d * 78.0 * pet.world.scale)
+            there = abs(target - pet.x) < 2.0 or pet._walk(p, dt, target, data["speed"])
+            p.eye, p.mouth = "happy", "smile"
+            pet.emit_t -= dt
+            if pet.emit_t <= 0:
+                pet.emit_t = 2.6
+                pet.fx.hearts(1, 0, -80)
+            if there:
+                pet.face_to = d * 0.9
+                if not (friend.moving or friend.react or friend.held or friend.airborne):
+                    self._attempt(pet, friend, data)
+        elif data["stage"] == "rejected":
+            data["stage"], data["wait"] = "recover", pet.rng.uniform(2.0, 4.0)
+            pet.start_sig("embarrassed", 3.4)
+        else:
+            pet.face_to = d * 0.7                   # looks after her, gathers courage
+            p.look = (d, 0.0)
+            p.mouth, p.brow = "flat", "sad"
+            data["wait"] -= dt
+            if data["wait"] <= 0:
+                if data["tries"] >= self.court_tries:
+                    pet.next_court = now + pet.rng.uniform(120.0, 300.0)
+                    pet.say("I'll try again later. Big plans.", "say", ttl=3.0)
+                    pet.idle_dur = 0.0
+                else:
+                    data["stage"], data["speed"] = "approach", self._pace(pet, friend)
+
+    def _woo(self, pet, p, k, data):
+        d, move = data["dir"], data["how"]
+        pet.face_to = d * 0.9
+        if k < CONTACT:
+            out = ease(k / CONTACT * 1.3)
+            p.eye, p.mouth, p.look = "happy", "smile", (d, 0.0)
+            if move == "kiss":
+                p.lean = d * 0.24 * out
+                p.head_dx = d * 7.0 * out
+                p.eye, p.mouth, p.mouth_open = "closed", "o", 0.25
+            else:
+                set_hand(p, d, (d * (16.0 + 16.0 * out), -26.0 - 4.0 * out))
+                if move == "rose":
+                    p.item, p.item_at = "rose", "hand" if d > 0 else "hand_l"
+        else:
+            hurt = 1.0 - ease((k - CONTACT) / 0.5)
+            p.lean = -d * 0.16 * hurt
+            p.eye, p.mouth, p.brow = ("squeeze" if hurt > 0.5 else "wide"), "o", "sad"
+            if move == "kiss":
+                set_hand(p, d, (d * 20.0, -50.0))   # holds his cheek
+            else:
+                set_hand(p, d, (d * 10.0, -27.0 + math.sin(k * 70.0) * hurt))
+            if not data.get("fx"):
+                data["fx"] = True
+                pet.fx.stars(4, d * 14, -50)
+
+    @staticmethod
+    def _embarrassed(pet, p, k, data):
+        pet.face_to = 0.0
+        p.blush = 1.0
+        p.eye, p.mouth, p.brow = "open", "wavy", "sad"
+        p.look = (0.5 * math.sin(k * 14.0), 0.9)
+        p.head_dy = 2.0
+        p.hand_r = (21.0, -52.0 + math.sin(k * 40.0) * 1.5)     # scratches the back of his head
+        p.marks = frozenset({"sweat"})
+        if not data.get("fx"):
+            data["fx"] = True
+            pet.say(pet.rng.choice(Trump.excuses), "say", ttl=3.2, emoji="😳")
 
     def after_signal(self, pet, name, data, state):
         if name == S.TESTS_PASSED:
@@ -701,6 +834,10 @@ class Trump(Trait):
                 if up > 0.95 and not data.get("fx"):
                     data["fx"] = True
                     pet.fx.confetti(18)
+        elif name == "woo":
+            self._woo(pet, p, k, data)
+        elif name == "embarrassed":
+            self._embarrassed(pet, p, k, data)
         elif name == "reach":
             d = data.get("dir", 1.0)
             pet.face_to = d * 0.9
@@ -713,6 +850,9 @@ class Trump(Trait):
                 p.look = (d, 0.0)
 
     def pose_idle(self, pet, p, name, t, k, dt):
+        if name == "court":
+            self._court(pet, p, dt)
+            return True
         if name == "rally":
             side = 1.0 if math.sin(t * 0.8) >= 0 else -1.0
             pet.face_to = side * 0.7
@@ -737,6 +877,7 @@ class Trump(Trait):
         if _species(friend) == "melania":
             pet.start_sig("reach", 1.8, dir=d)
             friend.start_sig("brush_off", 1.8, dir=-d)
+            pet.next_court = 0.0                    # which only encourages him
             return True
         if pet.rng.random() < 0.5:
             pet.start_sig("thumbs", 1.6)
@@ -752,6 +893,7 @@ class Melania(Trait):
     drop_idle = ("groom", "hop", "hum", "stretch")
     lines = {"hi": "Hello.", "bye": "Goodbye.", "alert": "Waiting. Your OK?", "streak": "…",
              "done": "Fine."}
+    refusals = {"hand": "No.", "kiss": "Mind the hat.", "rose": "Allergic."}
 
     def signature(self, pet, now):
         again = now - getattr(pet, "last_poke", -99.0) < 6.0
@@ -782,6 +924,23 @@ class Melania(Trait):
             else:
                 lift = math.sin(min(1.0, (k - 0.35) / 0.55) * math.pi)
                 set_hand(p, -d, (-d * (22.0 + 9.0 * lift), -30.0 - 22.0 * lift))
+        elif name == "slap":
+            if k < CONTACT:
+                wind = ease((k - 0.2) / 0.2)
+                pet.face_to = d * 0.4
+                p.look = (d, 0.1)
+                p.eye, p.mouth, p.brow = "sleepy", "flat", "raised"
+                set_hand(p, d, (d * (14.0 + 6.0 * wind), -24.0 - 26.0 * wind))
+            else:
+                swing = ease((k - CONTACT) / 0.08)
+                away = ease((k - 0.7) / 0.15)
+                pet.face_to = d * (0.9 - 1.8 * away)
+                p.eye, p.mouth, p.brow = ("closed" if away > 0.5 else "open"), "flat", "angry"
+                set_hand(p, d, (d * (20.0 + 14.0 * swing - 18.0 * away), -50.0 + 20.0 * swing + 8.0 * away))
+                if not data.get("fx"):
+                    data["fx"] = True
+                    pet.fx.pow(d * 28.0, -36.0, "SLAP!")
+                    pet.say(self.refusals.get(data.get("how"), "No."), "say", ttl=2.2)
         elif name == "side_eye":
             pet.face_to = -d * 0.3
             p.look = (d, 0.1)
@@ -802,6 +961,17 @@ class Melania(Trait):
             p.bob = 0.0
 
     def pose_idle(self, pet, p, name, t, k, dt):
+        if name == "storm":                         # off to the other side, nose in the air
+            data = pet.idle_data
+            if pet._walk(p, dt, data["x"], data["speed"]):
+                pet.face_to *= 0.95
+                data["rest"] += dt
+                courting = data["by"].idle == "court" and not data["by"].gone
+                if data["rest"] > (60.0 if courting else 4.0):
+                    pet.idle_dur = 0.0
+            p.head_tilt = -0.09
+            p.eye, p.mouth = "closed" if pet.moving else "sleepy", "flat"
+            return True
         if name == "poise":
             p.head_tilt = -0.06
             p.eye, p.mouth = "sleepy", "flat"

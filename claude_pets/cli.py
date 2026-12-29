@@ -15,6 +15,10 @@ from . import config as config_mod
 SKILLS = ("pet", "pet-design")
 SKILL_MARKER = ".claude-pets"
 
+MAN_PAGE = os.path.join(paths.APP_ROOT, "man", "claude-pets.1")
+#: ``man`` finds this by itself, because it sits next to ~/.local/bin.
+MAN_LINK = os.path.join(os.path.expanduser("~"), ".local", "share", "man", "man1", "claude-pets.1")
+
 
 # ----------------------------------------------------------------------------
 # talking to the daemon
@@ -235,11 +239,11 @@ def cmd_config(args):
     if args.key not in config_mod.DEFAULTS:
         print("Unknown setting %r. Known: %s" % (args.key, ", ".join(config_mod.DEFAULTS)), file=sys.stderr)
         return 1
-    if args.value is None:
+    if not args.value:
         print(config_mod.load()[args.key])
         return 0
     try:
-        value = config_mod.set_value(args.key, args.value)
+        value = config_mod.set_value(args.key, " ".join(args.value))
     except ValueError as exc:
         print("Bad value: %s" % exc, file=sys.stderr)
         return 1
@@ -288,15 +292,36 @@ def cmd_poke(args):
     return _simple("poke", {"target": args.target or default_target()}, "Poked {name}.")
 
 
+def _ensure_daemon():
+    if daemon_running():
+        return True
+    try:
+        os.unlink(paths.STOPPED_FLAG)
+    except OSError:
+        pass
+    if spawn_daemon():
+        return True
+    print("Could not start the daemon; see %s" % paths.LOG_FILE, file=sys.stderr)
+    return False
+
+
+def cmd_lineup(_args):
+    from .lineup import main as lineup_main
+    return lineup_main()
+
+
+def cmd_scene(args):
+    if args.move == "stop":
+        return _simple("scene", {"stop": True}, "Scene over.")
+    if not _ensure_daemon():
+        return 1
+    return _simple("scene", {"move": args.move or ""},
+                   "Donald is going to try his luck with Melania. `claude-pets scene stop` ends it.")
+
+
 def cmd_demo(args):
-    if not daemon_running() and not args.stop:
-        try:
-            os.unlink(paths.STOPPED_FLAG)
-        except OSError:
-            pass
-        if not spawn_daemon():
-            print("Could not start the daemon; see %s" % paths.LOG_FILE, file=sys.stderr)
-            return 1
+    if not args.stop and not _ensure_daemon():
+        return 1
     if args.stop:
         return _simple("demo", {"stop": True}, "Demo sessions ended.")
     legends = str(args.count).lower() == "legends"
@@ -390,6 +415,7 @@ def cmd_install(args):
     print("App link:  %s -> %s  [%s]" % (paths.INSTALL_LINK, paths.APP_ROOT, _link(paths.APP_ROOT, paths.INSTALL_LINK)))
     bin_link = os.path.join(os.path.expanduser("~"), ".local", "bin", "claude-pets")
     print("Command:   %s  [%s]" % (bin_link, _link(os.path.join(paths.APP_ROOT, "bin", "claude-pets"), bin_link)))
+    print("Manual:    %s  [%s]" % (MAN_LINK, _link(MAN_PAGE, MAN_LINK)))
     result = hooks_install.install()
     if result.get("changed"):
         print("Hooks:     added to %s (backup: %s)" % (paths.CLAUDE_SETTINGS, result.get("backup_path") or "none needed"))
@@ -416,7 +442,7 @@ def cmd_uninstall(args):
     if os.path.exists(DESKTOP_FILE):
         os.unlink(DESKTOP_FILE)
         print("Removed:   %s" % DESKTOP_FILE)
-    for link in (paths.INSTALL_LINK, os.path.join(os.path.expanduser("~"), ".local", "bin", "claude-pets")):
+    for link in (MAN_LINK, paths.INSTALL_LINK, os.path.join(os.path.expanduser("~"), ".local", "bin", "claude-pets")):
         if os.path.islink(link) and os.path.realpath(link).startswith(os.path.realpath(paths.APP_ROOT)):
             os.unlink(link)
             print("Removed:   %s" % link)
@@ -463,63 +489,106 @@ def cmd_doctor(_args):
     return 0 if ok else 1
 
 
+def cmd_help(args):
+    parser = build_parser()
+    if args.topic:
+        try:
+            parser.parse_args([args.topic, "--help"])
+        except SystemExit as exc:
+            return exc.code
+    if shutil.which("man") and os.path.exists(MAN_PAGE):
+        return subprocess.call(["man", MAN_PAGE])
+    parser.print_help()
+    return 0
+
+
 # ----------------------------------------------------------------------------
 
+PET_HELP = "pet name, project, directory or session id (default: this session's pet)"
+
+#: The overview printed by ``claude-pets --help``.
+COMMAND_GROUPS = (
+    ("Looking after your pets", ("status", "list", "treat", "poke", "focus", "say")),
+    ("Who appears, and how they look", ("lineup", "design", "config")),
+    ("Hiding them", ("hide", "show", "toggle")),
+    ("Watching them play", ("scene", "demo", "gallery")),
+    ("Running and installing", ("start", "stop", "restart", "install", "uninstall", "doctor", "help")),
+)
+
+
+def _overview(helps):
+    lines = []
+    for title, names in COMMAND_GROUPS:
+        lines.append(title + ":")
+        lines.extend("  %-11s %s" % (name, helps[name]) for name in names)
+        lines.append("")
+    lines.append("Run 'claude-pets COMMAND --help' for one command, or 'claude-pets help' for the full manual.")
+    return "\n".join(lines)
+
+
 def build_parser():
-    parser = argparse.ArgumentParser(prog="claude-pets", description="Desktop pet friends for your Claude Code sessions.")
+    parser = argparse.ArgumentParser(
+        prog="claude-pets", usage="claude-pets [-h] [--version] [COMMAND] [ARGUMENT ...]",
+        description="Desktop pet friends for your Claude Code sessions.\nWithout a command: same as 'status'.",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--version", action="version", version="claude-pets %s" % __version__)
-    sub = parser.add_subparsers(dest="command")
+    sub = parser.add_subparsers(dest="command", metavar="COMMAND", help=argparse.SUPPRESS, prog="claude-pets")
 
     p = sub.add_parser("status", help="what every pet is doing and feeling")
-    p.add_argument("--json", action="store_true")
+    p.add_argument("--json", action="store_true", help="print JSON, for scripts")
     p.set_defaults(fn=cmd_status)
     sub.add_parser("start", help="bring the pets out").set_defaults(fn=cmd_start)
     sub.add_parser("stop", help="send the pets home until you start them again").set_defaults(fn=cmd_stop)
     sub.add_parser("restart", help="restart the daemon").set_defaults(fn=cmd_restart)
     p = sub.add_parser("hide", help="hide all pets for a while")
-    p.add_argument("minutes", nargs="?", type=float, default=60.0)
+    p.add_argument("minutes", nargs="?", type=float, default=60.0, help="how long (default: 60)")
     p.set_defaults(fn=cmd_hide)
     sub.add_parser("show", help="show hidden pets again").set_defaults(fn=cmd_show)
     sub.add_parser("toggle", help="hide or show all pets").set_defaults(fn=cmd_toggle)
 
     p = sub.add_parser("design", help="open the design studio, or restyle a pet with --set")
-    p.add_argument("target", nargs="?", help="pet name, project, directory or session id (default: this session's pet)")
+    p.add_argument("target", nargs="?", metavar="pet", help=PET_HELP)
     p.add_argument("--set", action="append", metavar="FIELD=VALUE", help="e.g. species=dragon fur=#8B5CF6 name=Ember")
     p.add_argument("--random", action="store_true", help="roll a random look")
     p.add_argument("--show", action="store_true", help="print the current design")
     p.add_argument("--options", action="store_true", help="print every species, coat, pattern and accessory")
     p.add_argument("--key", help=argparse.SUPPRESS)
     p.add_argument("--session", help=argparse.SUPPRESS)
-    p.add_argument("--json", action="store_true")
+    p.add_argument("--json", action="store_true", help="print JSON, for scripts")
     p.set_defaults(fn=cmd_design)
 
     p = sub.add_parser("list", help="every pet you have met")
-    p.add_argument("--json", action="store_true")
+    p.add_argument("--json", action="store_true", help="print JSON, for scripts")
     p.set_defaults(fn=cmd_list)
     p = sub.add_parser("config", help="show or change settings")
-    p.add_argument("key", nargs="?")
-    p.add_argument("value", nargs="?")
+    p.add_argument("key", nargs="?", help="setting to print or change (default: print them all)")
+    p.add_argument("value", nargs="*", help="its new value; 'claude-pets help' explains every setting")
     p.set_defaults(fn=cmd_config)
     p = sub.add_parser("say", help="make a pet say something")
-    p.add_argument("text", nargs="+")
-    p.add_argument("--target")
+    p.add_argument("text", nargs="+", help="what it says")
+    p.add_argument("--target", metavar="PET", help=PET_HELP)
     p.set_defaults(fn=cmd_say)
     p = sub.add_parser("treat", help="give a pet a treat")
-    p.add_argument("target", nargs="?")
+    p.add_argument("target", nargs="?", metavar="pet", help=PET_HELP)
     p.set_defaults(fn=cmd_treat)
     p = sub.add_parser("focus", help="bring a pet's terminal forward")
-    p.add_argument("target", nargs="?")
+    p.add_argument("target", nargs="?", metavar="pet", help=PET_HELP)
     p.set_defaults(fn=cmd_focus)
-    p = sub.add_parser("demo", help="pretend sessions, to watch the pets work (`demo legends` for the legends)")
-    p.add_argument("count", nargs="?", default="3", help="how many sessions, or 'legends'")
-    p.add_argument("--for", dest="seconds", type=float, default=0, help="end by itself after this many seconds")
-    p.add_argument("--stop", action="store_true")
+    p = sub.add_parser("demo", help="pretend sessions, to watch the pets work")
+    p.add_argument("count", nargs="?", default="3", help="how many sessions, or 'legends' (default: 3)")
+    p.add_argument("--for", dest="seconds", metavar="SECONDS", type=float, default=0, help="end by itself after this many seconds")
+    p.add_argument("--stop", action="store_true", help="end the demo")
     p.set_defaults(fn=cmd_demo)
-    p = sub.add_parser("poke", help="poke a pet: animals get petted, legends do their signature move")
-    p.add_argument("target", nargs="?")
+    sub.add_parser("lineup", help="window to choose who appears, and in what order").set_defaults(fn=cmd_lineup)
+    p = sub.add_parser("scene", help="Donald courts Melania, right now")
+    p.add_argument("move", nargs="?", choices=("hand", "kiss", "rose", "stop"),
+                   help="what he tries first (default: hand, then kiss, then a rose)")
+    p.set_defaults(fn=cmd_scene)
+    p = sub.add_parser("poke", help="pet an animal, or have a legend do their signature move")
+    p.add_argument("target", nargs="?", metavar="pet", help=PET_HELP)
     p.set_defaults(fn=cmd_poke)
     p = sub.add_parser("gallery", help="render every species, face and pose to PNG sheets")
-    p.add_argument("dir", nargs="?", default="claude-pets-gallery")
+    p.add_argument("dir", nargs="?", default="claude-pets-gallery", help="where to put them (default: %(default)s)")
     p.set_defaults(fn=cmd_gallery)
     p = sub.add_parser("snapshot", help=argparse.SUPPRESS)
     p.add_argument("dir")
@@ -527,15 +596,23 @@ def build_parser():
     p.set_defaults(fn=cmd_snapshot)
 
     p = sub.add_parser("install", help="hook into Claude Code and start")
-    p.add_argument("--no-start", action="store_true")
+    p.add_argument("--no-start", action="store_true", help="do not bring the pets out yet")
     p.set_defaults(fn=cmd_install)
     p = sub.add_parser("uninstall", help="remove the hooks and skills")
     p.add_argument("--purge", action="store_true", help="also delete pet profiles and settings")
     p.set_defaults(fn=cmd_uninstall)
     sub.add_parser("doctor", help="check that everything is wired up").set_defaults(fn=cmd_doctor)
+    p = sub.add_parser("help", help="open the manual, or show the usage of one command")
+    p.add_argument("topic", nargs="?", metavar="command", help="command to explain (default: open the manual)")
+    p.set_defaults(fn=cmd_help)
     p = sub.add_parser("daemon", help=argparse.SUPPRESS)
     p.add_argument("--foreground", action="store_true")
     p.set_defaults(fn=cmd_daemon)
+
+    helps = {action.dest: action.help for action in sub._choices_actions if action.help != argparse.SUPPRESS}
+    for name, text in helps.items():
+        sub.choices[name].description = text[0].upper() + text[1:] + "."
+    parser.epilog = _overview(helps)
     return parser
 
 

@@ -39,7 +39,8 @@ Inspired by the OpenAI Codex pet, with a few things it does not do:
 
 That adds silent hooks to `~/.claude/settings.json` (a timestamped backup is
 written next to it), installs the `/pet` and `/pet-design` skills, links the
-`claude-pets` command into `~/.local/bin`, and brings the pets out. Sessions
+`claude-pets` command into `~/.local/bin` and its manual page into
+`~/.local/share/man`, and brings the pets out. Sessions
 that are already open get pets too.
 
 Requirements: Linux with X11 or XWayland (GNOME, KDE, …), Python 3 with
@@ -101,13 +102,20 @@ signature move — it replaces petting, and it also fires at fitting moments:
 | **Freddie Mercury** | "Ay-oh!" and a fist pump | never without his half mic stand; strikes a pose with it on long runs; raises it like a sceptre when tests pass |
 | **Dolly Parton** | winks — sparkles and "Hey there, honey!" | "Workin' 9 to 5" when the work starts; strums a guitar when a turn ends; admires her nails when idle |
 
+When Donald and Melania are both idle he courts her: he walks up and reaches for
+her hand, tries a kiss or brings a rose, gets slapped, and is embarrassed while
+she storms off to the other side of the screen — then he slowly follows and
+tries again. After three slaps he gives it a rest for a few minutes.
+`claude-pets scene` (or right-click either of them) starts it on the spot, with
+guests standing in for whoever is missing or busy.
+
 Turn any pet into one with `claude-pets design --set species=tyson` (also
 `snoop`, `pablo`, `einstein`, `tesla`, `arnold`, `trump`, `melania`, `miku`,
 `freddie`, `dolly`), in the studio under **Who**, or with
 `/pet design make him Snoop`. `claude-pets config cast legends` makes every
 *new* project hatch a legend (`animals` = never, `mixed` = either, the
 default); pets you already have keep their identity. `claude-pets demo legends`
-puts all five on screen with pretend sessions.
+puts all eleven on screen with pretend sessions.
 
 ## Commands
 
@@ -119,9 +127,12 @@ claude-pets design --random | --show | --options
 claude-pets hide [minutes]  · show · toggle
 claude-pets treat [pet]     · say <text> · focus [pet] · poke [pet]
 claude-pets config [key [value]]
+claude-pets lineup          window: who appears, and in what order
+claude-pets scene [hand|kiss|rose|stop]   Donald courts Melania, right now
 claude-pets demo [n|legends] [--for SECONDS]   pretend sessions, to watch them work (--stop to end)
 claude-pets gallery [dir]   render every species, face and pose to PNG sheets
 claude-pets start | stop | restart | doctor | install | uninstall
+claude-pets help [command]  the full manual (also `man claude-pets`), or one command's usage
 ```
 
 Inside Claude Code: `/pet` (status, hide, treat, settings…) and
@@ -146,7 +157,31 @@ session id; inside a session the default is always "my pet".
 | `show_prompt` | `true` | latest prompt snippet in the hover card |
 | `click` | `terminal` | what a click does: `terminal` (go to the session's terminal) or `pet` (then double-click goes to the terminal) |
 | `cast` | `mixed` | who hatches for a new project: `animals`, `legends` or `mixed` |
+| `avoid_cursor` | `true` | a pet steps aside when the pointer rests on it (one that needs you stays put) |
+| `avoid_delay` | `1.5` | seconds before it does, so you can still click it (0.3 – 10) |
+| `fade_typing` | `true` | pets fade out, and let clicks through, while you type in a session's terminal |
+| `lineup` | empty | characters in the order sessions get them, e.g. `trump,melania,fox`; empty = every project has its own pet |
+| `disabled` | empty | characters that never turn up, e.g. `pablo,ghost` (easiest in the `claude-pets lineup` window) |
+| `enabled` | `true` | `false`: sessions no longer start the daemon by themselves |
 | `exit_when_empty` | `180` | daemon quits this long after the last session closes |
+
+`claude-pets lineup` (or right-click a pet → *Choose who appears…*) opens a window
+with everybody's portrait: click to put them in order, switch off the ones you
+never want to see.
+
+With a `lineup`, each new session gets the first character on the list who is
+not on screen yet; when everybody is out it starts again from the top.
+Characters called this way keep their own name, look and level wherever they
+turn up, and the project's own pet is kept for when you clear the list:
+
+```sh
+claude-pets config lineup donald melania snoop fox   # names work too
+claude-pets config disabled pablo ghost
+claude-pets config lineup ""                         # back to one pet per project
+```
+
+Both apply to sessions opened from then on; `claude-pets restart` recasts the
+ones already open.
 
 Tip: bind `claude-pets toggle` to a keyboard shortcut (GNOME Settings →
 Keyboard → Custom Shortcuts) to hide the pets for a screen share or a film.
@@ -210,7 +245,8 @@ brief for a pet/mascot product.
 
 ### Privacy
 
-Everything stays on this machine. The hook trims payloads before they leave
+Everything stays on this machine. To know when you are typing, the daemon looks
+at *when* a session's terminal last received input, never at what. The hook trims payloads before they leave
 the Claude process (file *names*, the first line of a command, a short prompt
 snippet used for tone and the hover card); nothing is written to disk except
 pet profiles (`~/.local/share/claude-pets/pets/`) and a small log

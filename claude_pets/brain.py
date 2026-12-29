@@ -178,6 +178,7 @@ class Pet:
         self.land_t = 1.0
         self.hover = False
         self.pointer = None                # pointer in pet units, relative to the ground point
+        self.dodge = None                  # x it is hurrying to, out of the pointer's way
         self.prop_side = 1.0
         self.emit_t = 0.0
         self.sleep_step = 0
@@ -476,12 +477,36 @@ class Pet:
 
     def grab(self, px, py):
         self.held = True
+        self.dodge = None
         self.airborne = False
         self.asleep = False
         self.react = None
         self.moving = False
         self.hold_target = (px, py)
         self.dangle_v = 0.0
+
+    def avoid(self, pointer_x):
+        """The pointer has rested on this pet for a while: step out of its way.
+
+        Returns False when it stays: it needs the user, who may be about to click it.
+        """
+        if self.held or self.airborne or self.phase != "live" or self._target_mode()[0] == "alert":
+            return False
+        w = self.world
+        gap = 92.0 * w.scale
+        first = 1.0 if self.x >= pointer_x else -1.0
+        spots = [w.clamp_x(pointer_x + side * gap * n) for n in (1, 2, 3) for side in (first, -first)]
+        spots = [x for x in spots if abs(x - pointer_x) >= gap * 0.8]
+        if not spots:
+            return False
+        others = w.others(self)
+        free = [x for x in spots if all(abs(x - o.x) >= 60.0 * w.scale for o in others)]
+        self.dodge = (free or spots)[0]
+        self.react = None
+        self.asleep = False
+        if self.idle == "sleep":
+            self.idle, self.idle_t, self.idle_dur = "stand", 0.0, 3.0
+        return True
 
     def drag_to(self, px, py):
         self.hold_target = (px, py)
@@ -701,6 +726,14 @@ class Pet:
             self.prop_side = 1.0 if self.x < centre else -1.0
         p.prop_side = self.prop_side
 
+        if self.dodge is not None:
+            if self.mode == "alert" or self._walk(p, dt, self.dodge, RUN_SPEED * 1.4):
+                self.dodge = None
+                if self.idle not in ("court", "storm"):     # stay there a while, not straight back
+                    self.idle, self.idle_t, self.idle_dur = "stand", 0.0, self.rng.uniform(6.0, 10.0)
+            else:
+                self._apply_emotion(p)
+                return
         if self.react:
             name, t, dur, data = self.react
             t += dt
@@ -930,6 +963,10 @@ class Pet:
             if self.idle in ("yawn", "sleep"):
                 return "sleep", INF, {}
             return "yawn", 1.8, {}
+        if self.cfg("wander", True) and self.cfg("social", True) and self.cfg("gravity", True):
+            plan = self.trait.next_idle(self, now)
+            if plan:
+                return plan
         weights = dict(IDLE_WEIGHTS.get(emotion, IDLE_WEIGHTS["default"]))
         for key, bonus in PERSONALITY_BIAS.get(self.profile.personality, {}).items():
             if key in weights or bonus > 0:

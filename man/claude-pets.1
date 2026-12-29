@@ -1,0 +1,421 @@
+.\" Manual page for claude-pets. Preview it with: man ./man/claude-pets.1
+.\" tests/test_help.py checks that every command, option and setting is in here.
+.TH CLAUDE\-PETS 1 "2026-12-29" "claude-pets 0.1.0" "User Commands"
+.SH NAME
+claude\-pets \- desktop pet friends for your Claude Code sessions
+.SH SYNOPSIS
+.B claude\-pets
+.RI [ command ]
+.RI [ argument " ...]"
+.br
+.B claude\-pets help
+.RI [ command ]
+.br
+.B claude\-pets
+.RB [ \-h | \-\-help ]
+.RB [ \-\-version ]
+.SH DESCRIPTION
+.B claude\-pets
+keeps a small animated character on your desktop for every open Claude Code
+session.
+It shows what the session is doing, and asks for your attention when the
+session needs you.
+.PP
+A background daemon draws the pets.
+It starts by itself with your next Claude Code session, and ends a while after
+the last one closes.
+Use the commands below to look after it, restyle the pets and change settings.
+.PP
+Without a command,
+.B claude\-pets
+does the same as
+.BR "claude\-pets status" .
+.SH COMMANDS
+A
+.I pet
+is addressed by its name, its project, a directory or a session ID.
+When left out, it is the pet of the current Claude Code session or, outside of
+one, of the current directory.
+.SS Looking after your pets
+.TP
+.BR status " [" \-\-json ]
+Show what every pet is doing and feeling, and whether the hooks and the daemon
+are working.
+.TP
+.BR list " [" \-\-json ]
+List every pet you have met, including those that are not out now.
+.TP
+.BI treat " \fR[\fPpet\fR]\fP"
+Give a pet a treat.
+.TP
+.BI poke " \fR[\fPpet\fR]\fP"
+Poke a pet.
+Animals get petted; legends do their signature move.
+.TP
+.BI focus " \fR[\fPpet\fR]\fP"
+Bring the terminal of a pet's session to the front.
+.TP
+\fBsay\fP [\fB\-\-target\fP \fIpet\fP] \fItext\fP ...
+Make a pet say something.
+.SS Who appears, and how they look
+.TP
+.B lineup
+Open a window with everybody's portrait, to choose who appears, in what order,
+and who never does.
+It edits the
+.B lineup
+and
+.B disabled
+settings.
+.TP
+\fBdesign\fP [\fIpet\fP] [\fIoption\fP ...]
+Open the Pet Design Studio.
+With
+.B \-\-set
+or
+.B \-\-random
+the pet is restyled right away, without the window.
+See
+.BR "Design options" .
+.TP
+\fBconfig\fP [\fIkey\fP [\fIvalue\fP ...]]
+Print all settings, print one, or change one.
+See
+.BR SETTINGS .
+.SS Hiding them
+.TP
+.BI hide " \fR[\fPminutes\fR]\fP"
+Hide all pets, for 60 minutes by default.
+.TP
+.B show
+Bring hidden pets back.
+.TP
+.B toggle
+Hide the pets, or show them if they are hidden.
+Handy as a desktop keyboard shortcut.
+.SS Watching them play
+.TP
+\fBscene\fP [\fBhand\fP|\fBkiss\fP|\fBrose\fP|\fBstop\fP]
+Have Donald court Melania right now.
+The argument is what he tries first; without it he starts with her hand, then
+a kiss, then a rose.
+Characters that are not out drop by for the scene.
+.B stop
+ends it.
+.TP
+\fBdemo\fP [\fIcount\fP|\fBlegends\fP] [\fB\-\-for\fP \fIseconds\fP] [\fB\-\-stop\fP]
+Start pretend sessions, 3 by default, to watch the pets work.
+.B legends
+brings out the human characters.
+The demo runs until
+.B \-\-stop
+unless
+.B \-\-for
+gives it an end.
+.TP
+.BI gallery " \fR[\fPdirectory\fR]\fP"
+Draw every species, coat, face, pose and accessory to PNG files in
+.I directory
+(default:
+.IR claude\-pets\-gallery ).
+.SS Running and installing
+.TP
+.B start
+Start the daemon and bring the pets out.
+.TP
+.B stop
+Send the pets home.
+They stay away until
+.B claude\-pets start
+or your next login.
+.TP
+.B restart
+Restart the daemon.
+.TP
+.BR install " [" \-\-no\-start ]
+Add the hooks and skills to Claude Code, link the command and this manual page
+into
+.IR ~/.local ,
+add the design studio to the applications menu, and start the pets.
+With
+.B \-\-no\-start
+the pets are not started.
+.TP
+.BR uninstall " [" \-\-purge ]
+Undo
+.BR install .
+Pet profiles and settings are kept, unless
+.B \-\-purge
+is given.
+.TP
+.B doctor
+Check that everything the pets need is in place.
+.TP
+.BI help " \fR[\fPcommand\fR]\fP"
+Open this page, or print the usage of one command.
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Print a short overview.
+After a command, print the usage of that command.
+.TP
+.B \-\-version
+Print the version.
+.SS Design options
+.TP
+.BI \-\-set " field\fR=\fPvalue"
+Change one thing about the pet.
+Can be repeated.
+.TP
+.B \-\-random
+Roll a random look.
+.TP
+.B \-\-show
+Print the current design.
+.TP
+.B \-\-options
+Print every species, coat, pattern, accessory and personality, as JSON.
+.TP
+.B \-\-json
+Print the result as JSON.
+.PP
+The fields for
+.B \-\-set
+are:
+.TP
+.B name
+1 to 24 characters.
+.TP
+.B species
+A character's ID; see
+.BR CHARACTERS .
+.TP
+.B coat
+The number of one of the species' ready\-made colour sets, starting at 0.
+.TP
+.BR fur ", " belly ", " accent ", " extra ", " eye ", " cheek
+A colour such as
+.BR #F97316 .
+On legends, fur is the outfit, belly the skin and extra the hair.
+.TP
+.B pattern
+.BR plain ", " tabby ", " spots ", " socks ", " patch " or " tuxedo ,
+as far as the species has it.
+.TP
+.B accessory
+.BR none ", " bowtie ", " scarf ", " glasses ", " crown ", " beanie ,
+.BR flower ", " headphones ", " wizard ", " cap " or " bandana .
+.TP
+.B personality
+.BR playful ", " calm ", " curious ", " sleepy ", " brave ", " shy " or " snarky .
+.SH SETTINGS
+Change these with
+.B claude\-pets config
+.IR "key value" .
+A running daemon picks them up at once.
+Switches take
+.B true
+or
+.BR false .
+.SS Who appears
+.TP
+.BR cast " (default: " mixed )
+Who hatches for a new project:
+.BR animals ", " legends " or " mixed .
+.TP
+.BR lineup " (default: empty)"
+Characters in the order new sessions get them.
+Each new session gets the first one who is not on screen yet.
+When empty, every project has its own pet.
+Applies to sessions opened from then on; use
+.B claude\-pets restart
+to recast the open ones.
+.TP
+.BR disabled " (default: empty)"
+Characters that never turn up.
+.TP
+.BR max_pets " (default: " 12 )
+The most pets on screen at once.
+.TP
+.BR headless " (default: " true )
+Also show pets for
+.B claude \-p
+and SDK sessions.
+.SS Staying out of your way
+.TP
+.BR avoid_cursor " (default: " true )
+A pet steps aside when the pointer rests on it.
+One that needs you stays put.
+.TP
+.BR avoid_delay " (default: " 1.5 )
+Seconds before it does, from 0.3 to 10, so you have time to click it.
+.TP
+.BR fade_typing " (default: " true )
+Pets fade out, and let clicks through, while you type in the terminal of a
+session.
+.TP
+.BR click " (default: " terminal )
+What a click does:
+.B terminal
+goes to the session's terminal,
+.B pet
+pets the pet.
+.TP
+.BR floor_offset " (default: " 0 )
+Pixels to raise the floor above the bottom of the screen, for example to clear
+a dock.
+.SS Behaviour
+.TP
+.BR gravity " (default: " true )
+When false, pets stay wherever you drop them.
+.TP
+.BR wander " (default: " true )
+Idle pets stroll around.
+.TP
+.BR social " (default: " true )
+Idle pets visit each other.
+.TP
+.BR sleep_after " (default: " 600 )
+Idle seconds before a pet takes a nap.
+.TP
+.BR exit_when_empty " (default: " 180 )
+Seconds the daemon stays after the last session closes.
+0 means it never ends by itself.
+.TP
+.BR enabled " (default: " true )
+When false, Claude Code sessions no longer start the daemon, also after a login.
+.B claude\-pets start
+still does.
+.SS Appearance
+.TP
+.BR scale " (default: " 1.0 )
+Size of the pets, from 0.6 to 2.
+.TP
+.BR bubbles " (default: " all )
+Which speech bubbles appear:
+.BR all ", " important " (needs you, done, errors) or " off .
+.TP
+.BR theme " (default: " auto )
+Colours of bubbles and the status card:
+.BR auto " (follow the desktop), " dark " or " light .
+.TP
+.BR emoji " (default: " true )
+Use emoji in bubbles.
+.TP
+.BR sticker_rim " (default: " true )
+Draw a light border around pets, so they stand out on any background.
+.TP
+.BR show_prompt " (default: " true )
+Show the start of the latest prompt in the status card.
+.SH CHARACTERS
+.TP
+Animals and friends
+.BR cat ", " dog ", " fox ", " bunny ", " bear ", " panda ", " penguin ,
+.BR frog ", " axolotl ", " dragon ", " robot ", " ghost
+.TP
+Legends
+.BR tyson ", " snoop ", " pablo ", " einstein ", " tesla ", " arnold ,
+.BR trump ", " melania ", " miku ", " freddie ", " dolly
+.PP
+The
+.B lineup
+and
+.B disabled
+settings also understand names such as
+.IR Donald .
+Separate characters with spaces or commas.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+The command failed, for example because the daemon is not running or no pet
+matched.
+.TP
+.B 2
+The command line was not understood.
+.TP
+.B 130
+Interrupted with Ctrl+C.
+.SH ENVIRONMENT
+.TP
+.B CLAUDE_CODE_SESSION_ID
+Set inside Claude Code sessions.
+Picks the pet that commands act on when none is named.
+.TP
+.B CLAUDE_CONFIG_DIR
+Where Claude Code keeps its files, instead of
+.IR ~/.claude .
+.TP
+.BR XDG_CONFIG_HOME ", " XDG_DATA_HOME ", " XDG_STATE_HOME ", " XDG_RUNTIME_DIR
+Move the files listed below.
+.SH FILES
+.TP
+.I ~/.config/claude\-pets/config.json
+Your settings.
+.TP
+.I ~/.local/share/claude\-pets/pets/
+One profile per pet: its name, look and level.
+.TP
+.I ~/.local/state/claude\-pets/daemon.log
+What the daemon has been up to.
+Look here when something goes wrong.
+.TP
+.I ~/.claude/settings.json
+Where
+.B install
+adds the hooks.
+A backup is written next to it first.
+.SH EXAMPLES
+Donald first, then Melania, Snoop and a fox:
+.PP
+.RS 4
+.EX
+claude\-pets config lineup donald melania snoop fox
+.EE
+.RE
+.PP
+Back to one pet per project:
+.PP
+.RS 4
+.EX
+claude\-pets config lineup \(dq\(dq
+.EE
+.RE
+.PP
+Leave more time to click a pet before it steps aside:
+.PP
+.RS 4
+.EX
+claude\-pets config avoid_delay 2.5
+.EE
+.RE
+.PP
+Turn this session's pet into a fox called Rune, with a scarf:
+.PP
+.RS 4
+.EX
+claude\-pets design \-\-set species=fox \-\-set accessory=scarf \-\-set name=Rune
+.EE
+.RE
+.PP
+Hide the pets for a two\-hour film:
+.PP
+.RS 4
+.EX
+claude\-pets hide 120
+.EE
+.RE
+.PP
+Watch the legends for a minute:
+.PP
+.RS 4
+.EX
+claude\-pets demo legends \-\-for 60
+.EE
+.RE
+.SH SEE ALSO
+Project page:
+.UR https://github.com/devopsluka/claude\-pets
+.UE
